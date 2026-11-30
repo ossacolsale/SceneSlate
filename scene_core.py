@@ -1,4 +1,4 @@
-"""SceneSlate 3.12.0-experimental.1 catalog engine: scene/shot/subshot/take with video/audio pairs.
+"""SceneSlate 3.12.0-experimental.2 catalog engine: scene/shot/subshot/take with video/audio pairs.
 
 No media file is modified. This module has no GUI dependencies.
 """
@@ -961,7 +961,7 @@ def export_all(c,directory,modes=('csv',),fps=None):
             fps=fps if fps is not None else c.get('settings',{}).get('timeline_fps',25))
         warnings.extend(xml_warnings)
     with (dest/'export_report.txt').open('w',encoding='utf-8') as f:
-        f.write(f'SceneSlate 3.12.0-experimental.1 - export report\nResolve metadata rows: {count}\n')
+        f.write(f'SceneSlate 3.12.0-experimental.2 - export report\nResolve metadata rows: {count}\n')
         f.write(f'Export modes: {", ".join(sorted(modes))}\n')
         for mode,n in counts.items():f.write(f'XML {mode} timelines: {n}\n')
         f.write('\n')

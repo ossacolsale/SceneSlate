@@ -201,10 +201,11 @@ local function marker(row,v,a,vf)
   m=call(i,"GetMarkers") or {}
   return not m[f]
  end
+ local settings=opts(resolve.AUDIO_SYNC_MARKER)
  local ok=call(v,"AddMarker",vi,"Blue",token,"SceneSlate",1,token)==true
  if ok then ok=call(a,"AddMarker",ai,"Blue",token,"SceneSlate",1,token)==true end
  local result=false
- if ok then result=call(mp,"AutoSyncAudio",{v,a},opts(resolve.AUDIO_SYNC_MARKER))==true end
+ if ok then result=call(mp,"AutoSyncAudio",{v,a},settings)==true end
  local rv,ra=remove(v,vi),remove(a,ai)
  assert(rv and ra,"temporary marker cleanup not confirmed")
  print("SS",block,row.n,"MARKER_TARGET",rounded,"RESIDUAL_MS",(rounded-row.o)*1000,"API",result)
@@ -218,7 +219,7 @@ local function run(z)
  if a then metadata(a,row.a,row) end
  if row.state~="OK" or not v or not a then
   local ok=(not v or meta_ok(v,row.v,row)) and (not a or meta_ok(a,row.a,row))
-  print("SS",block,row.n,row.state=="SINGLE" and "SINGLE" or "REVIEW",ok and "META_OK" or "META_REVIEW",uid(v),uid(a));return
+  print("SS",block,row.n,row.state=="SINGLE" and "SINGLE" or "REVIEW",ok and "META_OK" or "META_REVIEW",uid(v),uid(a));return ok and row.state=="SINGLE"
  end
  local vf=assert(fps(v),"source FPS missing")
  assert(math.abs(vf-num(row.v.r))<.005,"source FPS mismatch")
@@ -232,14 +233,15 @@ local function run(z)
   local good,err=result()
   local meta=meta_ok(v,row.v,row) and meta_ok(a,row.a,row)
   print("SS",block,row.n,status,good and "SYNC_OK" or "SYNC_REVIEW",meta and "META_OK" or "META_REVIEW",uid(v),uid(a),prop(v,"Synced Audio"),prop(v,"Audio Ch"),err or "UNKNOWN",prop(v,"Start TC"))
+  return good and meta
  end
- if nonempty(prop(v,"Synced Audio")) then emit("EXISTING_PRESERVED");return end
+ if nonempty(prop(v,"Synced Audio")) then return emit("EXISTING_PRESERVED") end
  assert(num(prop(v,"Audio Ch"))==row.v.ch,"unexpected initial channel count")
  local diag=child(lib,"99 – Sync diagnostics")
  local q=diag and child(diag,row.id)
  if not row.manual and not q then
   local ok=call(mp,"AutoSyncAudio",{v,a},opts(resolve.AUDIO_SYNC_WAVEFORM))
-  if result() then emit("WAVEFORM");return end
+  if result() then return emit("WAVEFORM") end
   print("SS",block,row.n,"WAVEFORM_OUTSIDE",ok,prop(v,"Audio Offset"))
   if nonempty(prop(v,"Synced Audio")) or num(prop(v,"Audio Ch"))~=row.v.ch then
    diag=diag or assert(call(mp,"AddSubFolder",lib,"99 – Sync diagnostics"))
@@ -255,18 +257,18 @@ local function run(z)
   end
  end
  marker(row,v,a,vf)
- emit("MARKER")
+ return emit("MARKER")
 end
 local ready,fail={},0
 for _,row in ipairs(rows) do
  local ok,z=pcall(preflight,row)
  if ok then ready[#ready+1]=z else fail=fail+1;print("SS",block,row.n,"BLOCKED",z) end
 end
-assert(fail==0,"block preflight failed; no edits performed")
+if fail>0 then print("SS_END",block,"BLOCKED",#rows,fail);return end
 local previous=call(mp,"GetCurrentFolder")
 for _,z in ipairs(ready) do
  local ok,err=pcall(run,z)
- if not ok then fail=fail+1;print("SS",block,z.row.n,"ERROR",err) end
+ if not ok then fail=fail+1;print("SS",block,z.row.n,"ERROR",err) elseif not err then fail=fail+1 end
 end
 if previous then call(mp,"SetCurrentFolder",previous) end
 print("SS_END",block,"APPLY",#rows,fail)
