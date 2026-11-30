@@ -55,6 +55,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Explicitly requested replacement: remove only the verified experimental.3 draft.
+          $old = gh api "repos/$env:GITHUB_REPOSITORY/releases/463833016" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Cannot inspect old draft; no deletion attempted" }
+          if ($old.id -ne 463833016 -or -not $old.draft -or -not $old.prerelease -or $old.tag_name -ne "v3.12.0-experimental.3" -or $old.target_commitish -ne "a2258b6d3f67d5f8e3f064f531cd3222ae251b03") { throw "Old draft identity not verified" }
+          gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/463833016"
+          if ($LASTEXITCODE -ne 0) { throw "Old draft removal failed; replacement not attempted" }
+          Write-Host "Verified experimental.3 draft removed"
           gh release create v3.12.0-experimental.4 --repo "$env:GITHUB_REPOSITORY" --target a635f51d954ca14e62b319fc33975399bf5fde0a --draft --prerelease --title "SceneSlate 3.12.0 experimental.4 — NOT PUBLISHED" --notes "Windows laboratory build. Autonomous Lua transfer, internal global audit, checked payload and staged transfer for large packages. Resolve Free 21.2 real validation pending. Experimental.3 retained as tested fallback." SceneSlate-3.12.0-experimental.4-windows-x64.zip
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json
