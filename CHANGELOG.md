@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.12.0 experimental.4 — Autonomous Resolve transfer
+- One command when it fits 30 KiB; staged persistent engine for larger packages.
+- Length-prefixed UTF-8 payload, checksum and ordered staging; global preflight before writes.
+- Internal audit, no separate SIZE or manual audit copy-back, final status and counts.
+- Retain the experimental.3 synchronization algorithms and legacy manual files.
+- UI Automation remains read-only diagnostic; new transport requires real Resolve testing.
+
 ## 3.12.0 experimental.3 — Resolve audit hardening
 - Fix Lua API exceptions, sparse lists and numeric __flags; preserve marker maps.
 - Correct Windows WAV basename matching, reject ambiguous names and mismatched full paths.

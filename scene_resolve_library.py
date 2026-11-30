@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.0-experimental.3'
+APP_VERSION='3.12.0-experimental.4'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -345,8 +345,10 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     manifest={'version':APP_VERSION,'root':root_name,'rows':rows,'language':language,'project_name':project_name,
               'timeline_fps':25,'timeline_resolution':[1920,1080]}
     (dest/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,allow_nan=False),encoding='utf-8')
-    command_index,command_omissions=write_commands(dest,manifest)
-    issues.extend(command_omissions)
+    legacy_index,legacy_omissions=write_commands(dest,manifest)
+    from scene_resolve_autonomous import write_transfer
+    command_index=write_transfer(dest,manifest)
+    omissions.extend('Legacy fallback only: '+s for s in legacy_omissions)
     (dest/'ffprobe.json').write_text(json.dumps({k:v['raw'] if v else None for k,v in cache.items()},ensure_ascii=False,indent=2),encoding='utf-8')
     counts=Counter(r['category'] for r in rows)
     report=[f'SceneSlate {APP_VERSION} — Resolve library',f'Takes: {len(rows)}',
@@ -354,42 +356,30 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
         '', 'Rejected-only angles: '+', '.join(sorted(set(f'S{r["scene"]:02d}-R{shot_code(r)}' for r in rows if r['only_reject']))),
         f'Resolve project: {project_name}',f'Commands: {len(command_index)}; longest: {max(i["bytes"] for i in command_index)} UTF-8 bytes',
         '', 'EXPORT ERRORS:',*issues,'','METADATA OMISSIONS (not export failures):',*dict.fromkeys(omissions),
-        '', 'Reports 08–10: MAM, native waveform/marker, sign/units at 25 fps, distinct IDs, SetName, metadata and colors verified on samples. Terminal size/write scaling and full-catalog automation pending.',
+        '', 'Autonomous transfer: global preflight and checked payload before any writes. Legacy Lua files retained.',
+        'Real Resolve Free 21.2: experimental.3 validated on 11 takes; 32 KiB payload and persistent functions tested. New autonomous workflow pending real validation.',
         'No physical media copied; catalog unchanged.']
     (dest/'export_report.txt').write_text('\n'.join(report)+'\n',encoding='utf-8')
     (dest/'LEGGIMI_README.txt').write_text(INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.0 experimental.3
-IT — Usa una copia del progetto temporaneo con il nome esatto indicato nel manifest.
-1. Importa library_mam.xml dal menu contestuale del Media Pool, Import Media from XML.
-   Non importare lo stesso pacchetto due volte.
-2. In SceneSlate apri i comandi Lua dell'esportazione; in Resolve premi F6, seleziona Lua.
-3. Copia il comando SIZE, incollalo nel Terminale e premi Invio. Deve comparire SS_END SIZE_OK.
-   La prova di sola lettura verifica la lunghezza, non certifica la scrittura in serie.
-4. Copia i blocchi AUDIT in ordine. Incolla il rapporto completo in SceneSlate e convalida
-   gli AUDIT globalmente prima di sbloccare APPLY; se BLOCKED fermati.
-   MISSING indica una possibile reimportazione indipendente (solo con originale verificato).
-5. Copia i blocchi APPLY in ordine; attendi SS_END APPLY prima del successivo.
-   SYNC_REVIEW, META_REVIEW o ERROR richiedono controllo. Nessun comando modifica il progetto sbagliato.
-6. Copia l'output del Terminale nel riquadro di SceneSlate e salvalo come sync_report_*.txt.
-   I comandi sono anche disponibili nei file Lua_NNN_*.txt, una sola riga ciascuno.
-7. Salva il progetto Resolve; verifica Source Viewer, In/Out, F9/F10, audio camera e WAV.
-   Gli inserti precedenti alla sincronizzazione non acquisiscono automaticamente l'audio aggiunto.
-Una sincronizzazione esistente non viene ripetuta; eventuali differenze vengono segnalate.
-Il fallback su una waveform appena fallita conserva il tentativo in Sync diagnostics e reimporta
-un item indipendente per i marker. Non cancellare i marker utente. Verifica il fallback nel progetto di prova.
-EN — Use a copy of the test project with the exact project name in the manifest.
-Import library_mam.xml via Media Pool > Import Media from XML. Import once.
-Open the Lua commands in SceneSlate, F6 Terminal in Resolve, select Lua.
-Paste SIZE first, press Enter, check SS_END SIZE_OK. This probes length, not write scaling.
-Paste AUDIT blocks, check SS_END AUDIT and IDs, stop on BLOCKED. MISSING may be recovered
-by an independent import only if the original is verified. Paste APPLY blocks in order;
-wait for SS_END APPLY, stop on any nonzero failures, SYNC_REVIEW/META_REVIEW/ERROR.
-Validate the complete SIZE/AUDIT output in SceneSlate before unlocking APPLY.
-Windows UI Automation diagnostic is read-only; automatic writes are not enabled.
-Commands are also stored in Lua_NNN_*.txt, one physical line each.
-Save Resolve and verify Source Viewer, In/Out, F9/F10 and both audio sources.
-Existing sync is preserved. Wrong new waveform attachments are quarantined; fresh items use markers.
-Full-catalog execution and fallback still need real validation. Original files and catalog unchanged.
+INSTRUCTIONS="""SceneSlate 3.12.0 experimental.4
+IT — Usa una copia del progetto con il nome esatto del manifest.
+1. Importa library_mam.xml dal menu contestuale del Media Pool, Import Media from XML. Una sola volta.
+2. In Resolve premi F6 e seleziona Lua. In SceneSlate copia il comando di trasferimento.
+3. Incolla e premi Invio. Se ci sono più comandi, esegui INIT e DATA in ordine, attendendo SS_INIT_OK / SS_DATA_OK.
+   RUN (oppure TRANSFER unico) autorizza scritture soltanto dopo controllo integrità e AUDIT globale.
+4. Attendi SS_TRANSFER_END: OK = completato; REVIEW = ciak da verificare; BLOCKED = nessun APPLY iniziato;
+   PARTIAL = possibili modifiche parziali. Non rilanciare automaticamente dopo errori o output assente.
+5. Salva il rapporto finale una sola volta in SceneSlate; verifica Source Viewer, audio e timeline.
+Nessun SIZE separato o copia degli AUDIT. File Transfer_NNN_*.txt autonomi; Lua_NNN_*.txt sono il fallback
+experimental.3, da usare solo seguendo il protocollo precedente (SIZE/AUDIT globale prima di APPLY).
+Originali e media fisici invariati; sync esistente preservata, nessun rollback automatico.
+EN — Use a disposable project matching the manifest, import library_mam.xml once.
+Open Lua Terminal (F6), copy the transfer command, paste and press Enter.
+For staged transfers run INIT and each DATA in order; wait for SS_INIT_OK / SS_DATA_OK.
+RUN or single TRANSFER checks payload and global audit before writes.
+Wait for SS_TRANSFER_END: OK, REVIEW, BLOCKED or PARTIAL. Missing result means unknown outcome.
+Save final output once and verify audio/timeline. No separate SIZE or audit copy-back.
+Legacy Lua files retained for manual fallback; original media and catalog unchanged.
 """
