@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.12.0 experimental.2 — Resolve Terminal workflow
+
+- Self-contained numbered one-line commands, size probe, project/identity preflight and copy navigator.
+- SetName take codes, five metadata fields and verified Green/Yellow/Red-flag indicators.
+- Native sync readback and repeat-safe checks, console report capture; MAM unchanged.
+
 ## 3.12.0 experimental.1 — Resolve editing library
 
 - Add scene-selectable MAM library package, manifest and FFprobe metadata report.

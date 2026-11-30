@@ -1,4 +1,4 @@
-# SceneSlate 3.12.0 — experimental
+# SceneSlate 3.12.0 — experimental.2
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
@@ -6,26 +6,43 @@ SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkint
 
 Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
 
-## 3.12.0 experimental — Resolve editing library
+## 3.12.0 experimental.2 — Resolve editing library
 
-Use Export… → DaVinci Resolve editing library, select scenes, and choose a destination.
-A new package contains MAM XMEML, manifest, embedded internal Lua script, original
-FFprobe metadata, an export report and bilingual instructions. Original files and
-catalog schema are unchanged. Quality is classified per shot/sub-shot using video
-quality; audio-only takes are retained; unverified pairs go to To review while
-retaining their intended category in the manifest. Raw originals are kept separately.
-The script defaults to APPLY in a disposable test project; set APPLY=false for audit.
-Reports 07/08 confirm MAM import, native waveform/marker sync, same offset sign
-in source frames at 25 fps, independent reimports and Source Viewer/F9 editing.
-The script uses channel 1 and retains embedded audio and video metadata.
-An unacceptable attached waveform is quarantined and a fresh distinct item is
-used for marker fallback, without re-syncing the attached item. This complete
-fallback path, positive offsets, mixed rates and full-scene reruns still need real
-Resolve validation. Do not use APPLY in a production project yet.
-Legacy XMEML is unchanged until real conform tests establish the correct patch.
+Export… → DaVinci Resolve editing library → select scenes and enter the exact
+destination Resolve project name. Use a disposable project. Import library_mam.xml
+once through the Media Pool's Import Media from XML. The export window opens the
+numbered Lua commands automatically (or reopen via Export… → Open exported Lua
+commands…). In Resolve Free 21.2 press F6 (Workspace → Terminal), select Lua,
+copy one command with **Copy Lua command**, paste and press Enter. Wait for SS_END.
 
-CLI (Python installed): python scene_slate.py --export catalog.sceneslate.json
---out exports --modes library --scenes 3 --language it
+Run SIZE first (read-only probe of the longest line), then all AUDIT commands.
+Stop on BLOCKED or missing SS_END. Only then run APPLY in order. Commands are
+self-contained single physical lines (up to 12,000 UTF-8 bytes, maximum six rows
+per block); the exact limit for Resolve writes remains unknown. The SIZE probe
+does not certify writing. Oversized individual rows are explicitly reported,
+never truncated. Read-only preflight repeats before every APPLY batch. No external
+interpreter, filesystem access from Lua or external scripting is required.
+Save the Terminal output in SceneSlate using Save console output….
+
+Video codes use stable catalog ratings B/R/S in both UI languages, e.g.
+S03-R02A-C04-BR. Non-letter sub-shot names use bracketed reversible percent
+encoding; missing sides use a dash, paired WAV names append -A. File Name,
+File Path and Start TC are verified; Originali/Originals never renamed.
+Scene, Shot, Take, Description, Comments and rating indicators are read back.
+Green/Yellow are clip colors, Red is a flag. Descriptions/notes/annotation are
+included in Comments and in the manifest. Native synchronization retains camera
+and external audio, checks offset and channel count, prefers marker for manually
+verified offsets. Already attached clips are not synchronized again; mismatches
+are reported. A newly failed waveform is quarantined and independently reimported
+for marker fallback; no second attachment to the same item. Ambiguous IDs are
+blocked rather than guessed. Mixed rates, positive markers, fallback, full-catalog
+scaling and real rerun still require validation. MAM format unchanged.
+Reports 09/10 confirm MAM, original timecodes, native internal Lua with one-line
+commands, SetName, metadata, colors/flag, and F9 with both audio sources.
+Only the console output, not the original media or catalog, needs saving.
+
+CLI: python scene_slate.py --export catalog.sceneslate.json --out exports
+--modes library --scenes 3 --language it --resolve-project ATTESA_EP01_TEST
 
 ## 3.11.2 — Local sub-shot structure and repair
 

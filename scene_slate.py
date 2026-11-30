@@ -2230,7 +2230,11 @@ class SceneSlateApp:
             dialog.destroy()
             self.root.after_idle(self.export_resolve_library)
         ttk.Button(pane,text=self.tr('DaVinci Resolve editing library'),command=library).pack(fill='x')
-        center_window(dialog,self.root,480,415)
+        def reopen():
+            dialog.destroy()
+            self.root.after_idle(self.open_resolve_commands)
+        ttk.Button(pane,text=self.tr('Open exported Lua commands…'),command=reopen).pack(fill='x',pady=(4,0))
+        center_window(dialog,self.root,500,455)
         self.root.wait_window(dialog)
         if not selected:return
         modes,fps=selected[0]
@@ -2264,8 +2268,13 @@ class SceneSlateApp:
         current=self.selected_ids()[0]
         if current in scene_numbers:box.selection_set(scene_numbers.index(current))
         else:box.selection_set(0,'end')
+        ttk.Label(pane,text=self.tr('Exact name of the destination Resolve project:')).pack(anchor='w',pady=(4,0))
+        project_name=tk.StringVar(value='')
+        ttk.Entry(pane,textvariable=project_name).pack(fill='x',pady=(3,8))
         selected=[]
         def accept():
+            if not project_name.get().strip():
+                messagebox.showerror(self.tr('Export failed'),self.tr('Resolve project name is required.'),parent=dialog);return
             indices=box.curselection()
             if not indices:
                 messagebox.showerror(self.tr('Export failed'),self.tr('Select at least one scene.'),parent=dialog);return
@@ -2274,13 +2283,13 @@ class SceneSlateApp:
         ttk.Button(footer,text=self.tr('Select all'),command=lambda:box.selection_set(0,'end')).pack(side='left')
         ttk.Button(footer,text=self.tr('Cancel'),command=dialog.destroy).pack(side='right')
         ttk.Button(footer,text=self.tr('Export…'),command=accept,style='Primary.TButton').pack(side='right',padx=5)
-        center_window(dialog,self.root,500,450)
+        center_window(dialog,self.root,540,505)
         self.root.wait_window(dialog)
         if not selected:return
         dest=filedialog.askdirectory(parent=self.root,title=self.tr('Choose export directory'))
         if not dest:return
         # Probe media in a worker; no Tk access from that worker.
-        catalog=copy.deepcopy(self.catalog);language=self.language
+        catalog=copy.deepcopy(self.catalog);language=self.language;expected_project=project_name.get().strip()
         queue=Queue()
         progress=tk.Toplevel(self.root);progress.title(self.tr('Exporting Resolve library…'))
         progress.transient(self.root);progress.grab_set()
@@ -2288,7 +2297,7 @@ class SceneSlateApp:
         ttk.Label(progress,text=self.tr('Inspecting original media with FFprobe…'),padding=16).pack()
         bar=ttk.Progressbar(progress,mode='indeterminate',length=280);bar.pack(padx=16,pady=12);bar.start(12)
         def work():
-            try:queue.put((True,library.export_library(catalog,dest,selected,language)))
+            try:queue.put((True,library.export_library(catalog,dest,selected,language,project_name=expected_project)))
             except Exception as exc:queue.put((False,str(exc)))
         def check():
             try:ok,result=queue.get_nowait()
@@ -2297,9 +2306,92 @@ class SceneSlateApp:
             if not ok:
                 messagebox.showerror(self.tr('Export failed'),result,parent=self.root);return
             path,count,warnings=result
-            messagebox.showinfo(self.tr('Export completed'),f"{path}\n{self.tr('Takes:')} {count}\n{self.tr('Diagnostics:')} {len(warnings)}\nLEGGIMI_README.txt",parent=self.root)
+            if warnings:messagebox.showwarning(self.tr('Export completed'),f"{self.tr('Diagnostics:')} {len(warnings)}\n{path / 'export_report.txt'}",parent=self.root)
+            self.open_resolve_commands(path)
         threading.Thread(target=work,daemon=True).start()
         progress.after(100,check)
+
+    def open_resolve_commands(self,path=None):
+        """Show the exported one-line commands without loading a Resolve API."""
+        import json
+        if path is None:
+            path=filedialog.askdirectory(parent=self.root,title=self.tr('Choose Resolve library package'))
+            if not path:return
+        path=Path(path)
+        try:
+            index=json.loads((path/'lua_commands.json').read_text(encoding='utf-8'))
+            manifest=json.loads((path/'manifest.json').read_text(encoding='utf-8'))
+            commands=[]
+            for item in index:
+                name=item['file']
+                if Path(name).name!=name:raise ValueError('Invalid command filename')
+                text=(path/name).read_text(encoding='utf-8').rstrip('\r\n')
+                if not text or '\n' in text or '\r' in text:raise ValueError('Command must be one physical line')
+                if len(text.encode('utf-8'))!=item['bytes']:raise ValueError('Command length mismatch')
+                commands.append((item,text))
+            if not commands:raise ValueError('No Lua commands')
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            messagebox.showerror(self.tr('Export failed'),str(exc),parent=self.root);return
+        win=tk.Toplevel(self.root)
+        win.title(self.tr('Resolve Lua commands'));win.transient(self.root)
+        pane=ttk.Frame(win,padding=14);pane.pack(fill='both',expand=True)
+        ttk.Label(pane,text=self.tr('Resolve Lua commands'),style='Section.TLabel').pack(anchor='w')
+        ttk.Label(pane,text=f"{self.tr('Destination project:')} {manifest['project_name']}").pack(anchor='w')
+        ttk.Label(pane,text=str(path),wraplength=620).pack(anchor='w',pady=(0,8))
+        ttk.Label(pane,text=self.tr('Import library_mam.xml once. In Resolve press F6, select Lua, paste and press Enter. Wait for SS_END before continuing.'),wraplength=620).pack(anchor='w')
+        ttk.Label(pane,text=self.tr('Run SIZE first, then all AUDIT blocks. Stop on BLOCKED or missing SS_END. Only then run APPLY.'),wraplength=620).pack(anchor='w',pady=(4,8))
+        body=ttk.Frame(pane);body.pack(fill='both',expand=True)
+        choices=tk.Listbox(body,exportselection=False,height=7)
+        scroll=ttk.Scrollbar(body,orient='vertical',command=choices.yview)
+        choices.configure(yscrollcommand=scroll.set);choices.pack(side='left',fill='both',expand=True);scroll.pack(side='right',fill='y')
+        for n,(item,_) in enumerate(commands,1):
+            choices.insert('end',f"{n:03d} / {len(commands):03d}   {item['phase']}   {item['rows']}   |   {item['bytes']} B")
+        detail=tk.StringVar()
+        ttk.Label(pane,textvariable=detail,wraplength=620).pack(anchor='w',pady=6)
+        copied=set()
+        def current():
+            sel=choices.curselection()
+            return sel[0] if sel else 0
+        def select(n):
+            choices.selection_clear(0,'end');choices.selection_set(n);choices.activate(n);choices.see(n)
+            update()
+        def update(event=None):
+            n=current();item,_=commands[n]
+            detail.set(f"{item['file']}  •  {self.tr('Copied:')} {len(copied)}/{len(commands)}")
+            prev.configure(state='normal' if n else 'disabled')
+            nxt.configure(state='normal' if n+1<len(commands) else 'disabled')
+        def copy_command():
+            n=current()
+            if commands[n][0]['phase']=='APPLY' and any(i not in copied for i,(item,_) in enumerate(commands) if item['phase'] in ('SIZE','AUDIT')):
+                messagebox.showwarning(self.tr('Resolve Lua commands'),self.tr('Copy and run SIZE and every AUDIT block first.'),parent=win);return
+            win.clipboard_clear();win.clipboard_append(commands[n][1]);win.update_idletasks()
+            copied.add(n);update()
+            detail.set(f"{commands[n][0]['file']}  •  {self.tr('Command copied. Paste into Resolve and press Enter.')}")
+        controls=ttk.Frame(pane);controls.pack(fill='x',pady=3)
+        prev=ttk.Button(controls,text='←',width=4,command=lambda:select(max(0,current()-1)));prev.pack(side='left')
+        nxt=ttk.Button(controls,text='→',width=4,command=lambda:select(min(len(commands)-1,current()+1)));nxt.pack(side='left',padx=4)
+        ttk.Button(controls,text=self.tr('Copy Lua command'),command=copy_command,style='Primary.TButton').pack(side='left',padx=5)
+        ttk.Button(controls,text=self.tr('Save console output…'),command=lambda:self.save_resolve_console_output(win,path)).pack(side='left')
+        ttk.Button(controls,text=self.tr('Close'),command=win.destroy).pack(side='right')
+        choices.bind('<<ListboxSelect>>',update)
+        select(0);center_window(win,self.root,680,480)
+
+    def save_resolve_console_output(self,parent,path):
+        win=tk.Toplevel(parent);win.title(self.tr('Save console output…'));win.transient(parent)
+        frame=ttk.Frame(win,padding=12);frame.pack(fill='both',expand=True)
+        ttk.Label(frame,text=self.tr('Paste the complete Resolve Terminal output here.')).pack(anchor='w')
+        text=tk.Text(frame,wrap='none',height=16);text.pack(fill='both',expand=True,pady=8)
+        def save():
+            value=text.get('1.0','end-1c')
+            if not value.strip():return
+            try:
+                from datetime import datetime
+                dest=path/('sync_report_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.txt')
+                dest.write_text(value+'\n',encoding='utf-8')
+            except OSError as exc:messagebox.showerror(self.tr('Export failed'),str(exc),parent=win);return
+            win.destroy();messagebox.showinfo(self.tr('Export completed'),str(dest),parent=parent)
+        ttk.Button(frame,text=self.tr('Save'),command=save).pack(side='right')
+        center_window(win,parent,660,430)
 
     def undo(self):
         if not self.undo_stack:self.notice('Nessuna modifica da annullare.');return
@@ -2340,6 +2432,7 @@ def main():
     parser.add_argument('--fps',type=float,default=None,help='XML timeline FPS (default from catalog)')
     parser.add_argument('--scenes',help='Comma-separated scene numbers for library export')
     parser.add_argument('--language',choices=('it','en'),default='en',help='Resolve library bin language')
+    parser.add_argument('--resolve-project',help='Exact destination Resolve project name for library export')
     parser.add_argument('project',nargs='?',help='Catalog to open')
     args=parser.parse_args()
     if args.export:
@@ -2347,7 +2440,7 @@ def main():
         c=core.load_catalog(args.export)
         if args.modes=='library':
             import scene_resolve_library as library
-            path,count,warnings=library.export_library(c,args.out,[int(x) for x in args.scenes.split(',')] if args.scenes else None,args.language)
+            path,count,warnings=library.export_library(c,args.out,[int(x) for x in args.scenes.split(',')] if args.scenes else None,args.language,project_name=args.resolve_project)
             print(path)
         else:
             count,warnings=core.export_all(c,args.out,modes=args.modes.split(','),fps=args.fps)

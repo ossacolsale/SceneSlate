@@ -388,6 +388,23 @@ EN_TO_IT.update({
     'Diagnostics:':'Diagnostica:',
 })
 
+EN_TO_IT.update({
+    'Open exported Lua commands…':'Apri comandi Lua esportati…',
+    'Exact name of the destination Resolve project:':'Nome esatto del progetto Resolve di destinazione:',
+    'Resolve project name is required.':'Il nome del progetto Resolve è obbligatorio.',
+    'Choose Resolve library package':'Scegli il pacchetto libreria Resolve',
+    'Resolve Lua commands':'Comandi Lua Resolve',
+    'Destination project:':'Progetto di destinazione:',
+    'Import library_mam.xml once. In Resolve press F6, select Lua, paste and press Enter. Wait for SS_END before continuing.':'Importa library_mam.xml una sola volta. In Resolve premi F6, seleziona Lua, incolla e premi Invio. Attendi SS_END prima di proseguire.',
+    'Run SIZE first, then all AUDIT blocks. Stop on BLOCKED or missing SS_END. Only then run APPLY.':'Esegui prima SIZE, poi tutti i blocchi AUDIT. Fermati in caso di BLOCKED o SS_END assente. Solo dopo esegui APPLY.',
+    'Copied:':'Copiati:',
+    'Copy Lua command':'Copia comando Lua',
+    'Copy and run SIZE and every AUDIT block first.':'Copia ed esegui prima SIZE e tutti i blocchi AUDIT.',
+    'Command copied. Paste into Resolve and press Enter.':'Comando copiato. Incollalo in Resolve e premi Invio.',
+    'Save console output…':'Salva esito console…',
+    'Paste the complete Resolve Terminal output here.':'Incolla qui tutto l’output del Terminale Resolve.',
+})
+
 def translate(message, language='en'):
     """Translate application-owned UI strings; do not use on user text or filenames."""
     if not isinstance(message,str):

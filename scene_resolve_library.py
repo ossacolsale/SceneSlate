@@ -50,7 +50,7 @@ def select_rows(c, scenes=None):
                 category=5 if v and a and status!='OK' else category,quality_category=category,
                 promoted=bool(v and v['quality']=='R' and category==1),
                 status=status,stored_status=raw.get('status'),offset=offset if usable else None,
-                method=raw.get('method',''),video=v and dict(v),audio=a and dict(a),
+                method=raw.get('method',''),manual_verified=bool(raw.get('manual_verified')),video=v and dict(v),audio=a and dict(a),
                 descriptions=[scene.get('description',''),shot.get('description',''),
                               sub.get('description','') if sub else '',t.get('description',''),t.get('annotation',''),scene.get('notes',''),shot.get('notes',''),
                               sub.get('notes','') if sub else '',t.get('notes','')],
@@ -187,7 +187,7 @@ def console_row(row):
     details='\n'.join(f'{name}: {value}' for name,value in zip(names,row['descriptions']) if value)
     result=dict(id=row['id'],n=row['label'],b=row['bins'][1:],s=f'{row["scene"]:02d}',
         h=shot_code(row),t=f'{row["take"]:02d}',d=description,
-        state=row['status'],o=row['offset'],manual=row['method']=='manual')
+        state=row['status'],o=row['offset'],manual=row['method']=='manual' or row.get('manual_verified',False))
     for key,kind in [('v','video'),('a','audio')]:
         m=row[kind]
         if not m:continue
@@ -304,8 +304,11 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
                 b=x(parent,'bin');x(b,'name',name);bins[key]=x(b,'children')
             parent=bins[key]
         return parent
+    labels=set()
     for row in rows:
         label=compact_name(row)
+        if label.casefold() in labels:raise core.CatalogError('Duplicate take code: '+label)
+        labels.add(label.casefold())
         v,a=row['video'],row['audio']
         row['label']=label
         shot=f'Shot {row["shot"]:03d}'
@@ -360,7 +363,7 @@ IT — Usa una copia del progetto temporaneo con il nome esatto indicato nel man
    MISSING indica una possibile reimportazione indipendente (solo con originale verificato).
 5. Copia i blocchi APPLY in ordine; attendi SS_END APPLY prima del successivo.
    SYNC_REVIEW, META_REVIEW o ERROR richiedono controllo. Nessun comando modifica il progetto sbagliato.
-6. Copia l'output del Terminale nel riquadro di SceneSlate e salvalo come sync_report.txt.
+6. Copia l'output del Terminale nel riquadro di SceneSlate e salvalo come sync_report_*.txt.
    I comandi sono anche disponibili nei file Lua_NNN_*.txt, una sola riga ciascuno.
 7. Salva il progetto Resolve; verifica Source Viewer, In/Out, F9/F10, audio camera e WAV.
    Gli inserti precedenti alla sincronizzazione non acquisiscono automaticamente l'audio aggiunto.
