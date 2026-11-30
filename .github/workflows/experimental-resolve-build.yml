@@ -1,4 +1,4 @@
-name: SceneSlate 3.12 experimental.3 validation
+name: SceneSlate 3.12 experimental.4 validation
 on:
   push:
     branches: [experiment/3.12.0-resolve-library]
@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: a2258b6d3f67d5f8e3f064f531cd3222ae251b03
+          ref: a635f51d954ca14e62b319fc33975399bf5fde0a
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: a2258b6d3f67d5f8e3f064f531cd3222ae251b03
+          ref: a635f51d954ca14e62b319fc33975399bf5fde0a
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -37,24 +37,20 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Build experimental executable
         shell: pwsh
-        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate-3.12.0-experimental.3 --paths . --icon sceneslate_logo.ico --add-data 'sceneslate_icon.png;.' --add-data 'sceneslate_logo.ico;.' scene_slate.pyw
+        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate-3.12.0-experimental.4 --paths . --icon sceneslate_logo.ico --add-data 'sceneslate_icon.png;.' --add-data 'sceneslate_logo.ico;.' scene_slate.pyw
       - name: Verify executable icon
-        run: python scripts/verify_windows_icon.py dist/SceneSlate-3.12.0-experimental.3.exe sceneslate_logo.ico
+        run: python scripts/verify_windows_icon.py dist/SceneSlate-3.12.0-experimental.4.exe sceneslate_logo.ico
       - name: Package
         shell: pwsh
-        run: Compress-Archive -Path dist/SceneSlate-3.12.0-experimental.3.exe -DestinationPath SceneSlate-3.12.0-experimental.3-windows-x64.zip
+        run: Compress-Archive -Path dist/SceneSlate-3.12.0-experimental.4.exe -DestinationPath SceneSlate-3.12.0-experimental.4-windows-x64.zip
       - name: Attach to unpublished draft only
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v3.12.0-experimental.3 --repo "$env:GITHUB_REPOSITORY" --target a2258b6d3f67d5f8e3f064f531cd3222ae251b03 --draft --prerelease --title "SceneSlate 3.12.0 experimental.3 — NOT PUBLISHED" --notes "Windows laboratory build. Fixes Lua list metadata and WAV identity; global audit gate and read-only Windows UI Automation diagnostic. Automatic transfer and real Resolve validation pending." SceneSlate-3.12.0-experimental.3-windows-x64.zip
+          gh release create v3.12.0-experimental.4 --repo "$env:GITHUB_REPOSITORY" --target a635f51d954ca14e62b319fc33975399bf5fde0a --draft --prerelease --title "SceneSlate 3.12.0 experimental.4 — NOT PUBLISHED" --notes "Windows laboratory build. Autonomous Lua transfer, internal global audit, checked payload and staged transfer for large packages. Resolve Free 21.2 real validation pending. Experimental.3 retained as tested fallback." SceneSlate-3.12.0-experimental.4-windows-x64.zip
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          $new = @($releases | Where-Object { $_.tag_name -eq "v3.12.0-experimental.3" })
-          if ($new.Count -ne 1 -or -not $new[0].draft -or -not $new[0].prerelease -or $new[0].target_commitish -ne "a2258b6d3f67d5f8e3f064f531cd3222ae251b03" -or -not ($new[0].assets | Where-Object { $_.name -eq "SceneSlate-3.12.0-experimental.3-windows-x64.zip" -and $_.size -gt 0 })) { throw "New draft or asset not verified" }
-          $old = gh api "repos/$env:GITHUB_REPOSITORY/releases/463751568" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $old.draft -or $old.tag_name -ne "v3.12.0-experimental.2") { throw "Old draft identity not verified" }
-          gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/463751568"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $new = @($releases | Where-Object { $_.tag_name -eq "v3.12.0-experimental.4" })
+          if ($new.Count -ne 1 -or -not $new[0].draft -or -not $new[0].prerelease -or $new[0].target_commitish -ne "a635f51d954ca14e62b319fc33975399bf5fde0a" -or -not ($new[0].assets | Where-Object { $_.name -eq "SceneSlate-3.12.0-experimental.4-windows-x64.zip" -and $_.size -gt 0 })) { throw "New draft or asset not verified" }
