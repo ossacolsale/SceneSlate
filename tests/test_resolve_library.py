@@ -159,6 +159,11 @@ class LibraryTests(unittest.TestCase):
         with patch.object(lib,'probe',side_effect=self.probe):
             dest,_,_=lib.export_library(self.c,self.base,ffprobe='mock',project_name='Test Resolve')
         m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
+        # Windows paths exercise the real case-insensitive basename regression.
+        for row in m['rows']:
+            for kind in ('video','audio'):
+                if row[kind]:
+                    row[kind]['path']='C:/mock/'+Path(row[kind]['path']).name
         blocks,omissions=lib.command_blocks(m,max_rows=1)
         self.assertFalse(omissions)
         driver='local manifest = '+lib.lua_literal(m)+'\nlocal commands='+lib.lua_literal([b['command'] for b in blocks])+'\n'+MOCK_LUA
@@ -177,7 +182,7 @@ class LibraryTests(unittest.TestCase):
 MOCK_LUA=r'''
 local counter=0
 local function newFolder(name)
-    local f={name=name,folders={},clips={}}
+    local f={name=name,folders={__flags=4194304},clips={__flags=4194304}}
     function f:GetName() return self.name end
     function f:GetClipList() return self.clips end
     function f:GetSubFolderList() return self.folders end
@@ -210,7 +215,11 @@ local function item(m)
     function i:GetClipColor() return self.color end
     function i:AddFlag(c) table.insert(self.flags,c);return true end
     function i:GetFlagList() return self.flags end
-    function i:GetMarkers() return self.marks end
+    function i:GetMarkers()
+        local result={__flags=4194304}
+        for k,v in pairs(self.marks) do result[k]=v end
+        return result
+    end
     function i:AddMarker(f,c,n,nt,d,cd) assert(not self.marks[f]);self.marks[f]={customData=cd};return true end
     function i:DeleteMarkerAtFrame(f) self.marks[f]=nil;return true end
     return i
@@ -239,7 +248,7 @@ function pool:GetCurrentFolder() return self.current end
 function pool:SetCurrentFolder(f) self.current=f;return true end
 function pool:AddSubFolder(f,n) return addFolder(f,n) end
 function pool:ImportMedia(paths)
-    local i=item(assert(sources[paths[1]]));table.insert(self.current.clips,i);return {i}
+    local i=item(assert(sources[paths[1]]));table.insert(self.current.clips,i);return {[2]=i,__flags=4194304}
 end
 function pool:MoveClips(items,dest)
     local i=items[1]
@@ -264,7 +273,7 @@ function pool:AutoSyncAudio(items,st)
         assert(vi and ai,"marker missing")
         lag=ai-vi
     end
-    v.props["Synced Audio"]=a.props["File Name"]
+    v.props["Synced Audio"]=a.props["File Name"]:upper()
     v.props["Audio Offset"]=tostring(lag)
     v.props["Audio Ch"]="3"
     return true

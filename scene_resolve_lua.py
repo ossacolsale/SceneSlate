@@ -1,22 +1,66 @@
 """Self-contained console commands. No host filesystem, debug, package or OS API."""
 COMMON=r'''
 local function call(o,k,...)
- if not o then return nil end
+ if o==nil then return nil end
+ local t=type(o)
+ assert(t=="table" or t=="userdata","API "..k..": invalid object "..t)
  local ok,v=pcall(function(...) return o[k](o,...) end,...)
- if ok then return v end
+ if not ok then error("API "..k..": "..tostring(v),0) end
+ return v
+end
+local function list(raw,k,kind)
+ assert(type(raw)=="table","API "..k..": list unavailable")
+ local keys,out={},{}
+ for i,v in pairs(raw) do
+  if i=="__flags" and type(v)=="number" then
+  else
+   assert(type(i)=="number" and i>=1 and i%1==0,"API "..k..": unexpected list key "..tostring(i))
+   local t=type(v)
+   assert((kind=="object" and (t=="table" or t=="userdata")) or t==kind,"API "..k..": invalid list entry "..t)
+   keys[#keys+1]=i
+  end
+ end
+ table.sort(keys)
+ for _,i in ipairs(keys) do out[#out+1]=raw[i] end
+ return out
+end
+local function markers(i)
+ local raw=call(i,"GetMarkers")
+ assert(type(raw)=="table","API GetMarkers: unavailable")
+ local out={}
+ for f,m in pairs(raw) do
+  if f=="__flags" and type(m)=="number" then
+  else
+   assert(type(f)=="number" and f>=0 and type(m)=="table","API GetMarkers: invalid entry")
+   out[f]=m
+  end
+ end
+ return out
 end
 local function prop(o,k) return tostring(call(o,"GetClipProperty",k) or "") end
 local function uid(o) return tostring(call(o,"GetUniqueId") or "") end
+local function windows_path(s)
+ s=tostring(s or ""):gsub("\\","/")
+ return s:match("^%a:/")~=nil or s:sub(1,2)=="//"
+end
 local function norm(s)
- s=tostring(s or ""):gsub("\\","/"):gsub("/+","/")
- if s:match("^%a:/") then s=s:lower() end
+ s=tostring(s or ""):gsub("\\","/")
+ local unc=s:sub(1,2)=="//"
+ s=s:gsub("/+","/")
+ if unc then s="/"..s end
+ if windows_path(s) then s=s:lower() end
  return s
 end
-local function clips(f) return call(f,"GetClipList") or {} end
-local function kids(f) return call(f,"GetSubFolderList") or {} end
+local function basename(s) return tostring(s or ""):gsub("\\","/"):match("([^/]+)$") end
+local function source_name(s,p)
+ local n=basename(s) or ""
+ return windows_path(p) and n:lower() or n
+end
+local function clips(f) if not f then return {} end;return list(call(f,"GetClipList"),"GetClipList","object") end
+local function kids(f) if not f then return {} end;return list(call(f,"GetSubFolderList"),"GetSubFolderList","object") end
 local function child(f,n)
  local hit
- for _,b in pairs(kids(f)) do if call(b,"GetName")==n then assert(not hit,"ambiguous bin "..n);hit=b end end
+ for _,b in ipairs(kids(f)) do if call(b,"GetName")==n then assert(not hit,"ambiguous bin "..n);hit=b end end
  return hit
 end
 local p=call(call(resolve,"GetProjectManager"),"GetCurrentProject")
@@ -26,16 +70,15 @@ local root=assert(call(mp,"GetRootFolder"),"Media Pool unavailable")
 local lib,ids,paths=nil,{},{}
 local function walk(f)
  if call(f,"GetName")==root_name then
-  for _,b in pairs(kids(f)) do if tostring(call(b,"GetName")):match("^Scen[ae] %d+") then assert(not lib or lib==f,"duplicate library");lib=f end end
+  for _,b in ipairs(kids(f)) do if tostring(assert(call(b,"GetName"),"folder name unavailable")):match("^Scen[ae] %d+") then assert(not lib or lib==f,"duplicate library");lib=f end end
  end
- for _,i in pairs(clips(f)) do
+ for _,i in ipairs(clips(f)) do
   local k=uid(i)
   if k~="" then ids[k]=(ids[k] or 0)+1 end
   local path=norm(prop(i,"File Path"))
-  local name=path:match("([^/]+)$")
-  if name then paths[name]=paths[name] or {};paths[name][path]=true end
+  if path~="" then paths[path]=true end
  end
- for _,b in pairs(kids(f)) do walk(b) end
+ for _,b in ipairs(kids(f)) do walk(b) end
 end
 walk(root)
 assert(lib,"library not found; import MAM once")
@@ -53,7 +96,7 @@ local function lookup(f,m)
  if not m then return nil,"SINGLE" end
  if not m.p then return nil,"UNAVAILABLE" end
  local found
- for _,i in pairs(clips(f)) do
+ for _,i in ipairs(clips(f)) do
   if norm(prop(i,"File Path"))==norm(m.p) then
    assert(not found,"ambiguous path "..m.p);found=i
   end
@@ -71,7 +114,7 @@ local function original(m)
 end
 local function verify_source(i,m)
  assert(norm(prop(i,"File Path"))==norm(m.p),"path changed")
- assert(prop(i,"File Name")==m.f,"file name mismatch")
+ assert(source_name(prop(i,"File Name"),m.p)==source_name(m.f,m.p),"file name mismatch")
  if m.tc and m.tc~="" then assert(prop(i,"Start TC")==m.tc,"timecode mismatch") end
 end
 local claimed={}
@@ -122,9 +165,9 @@ local function nearest(n) return n>=0 and math.floor(n+.5) or math.ceil(n-.5) en
 local function import(f,m)
  assert(not lookup(f,m),"not a missing occurrence")
  assert(call(mp,"SetCurrentFolder",f)==true,"cannot select target bin")
- local result=call(mp,"ImportMedia",{m.p}) or {}
+ local result=list(call(mp,"ImportMedia",{m.p}),"ImportMedia","object")
  local fresh
- for _,i in pairs(result) do
+ for _,i in ipairs(result) do
   local k=uid(i)
   if k~="" and not ids[k] and norm(prop(i,"File Path"))==norm(m.p) then assert(not fresh,"multiple imported IDs");fresh=i end
  end
@@ -148,7 +191,7 @@ local function metadata(i,m,row)
   local flags=call(i,"GetFlagList")
   if type(flags)=="table" then
    local found=false
-   for _,v in pairs(flags) do if v=="Red" then found=true end end
+   for _,v in ipairs(list(flags,"GetFlagList","string")) do if v=="Red" then found=true end end
    if not found then call(i,"AddFlag","Red") end
   else
    print("SS",block,row.n,"FLAG_READBACK_UNAVAILABLE")
@@ -163,27 +206,33 @@ local function meta_ok(i,m,row)
  end
  if m.q=="B" then return call(i,"GetClipColor")=="Green" end
  if m.q=="R" then return call(i,"GetClipColor")=="Yellow" end
- if m.q=="S" then for _,v in pairs(call(i,"GetFlagList") or {}) do if v=="Red" then return true end end;return false end
+ if m.q=="S" then for _,v in ipairs(list(call(i,"GetFlagList"),"GetFlagList","string")) do if v=="Red" then return true end end;return false end
  return true
 end
 local function attached(v,m)
  local raw=prop(v,"Synced Audio")
  if not nonempty(raw) then return false end
- if norm(raw)==norm(m.p) then return true end
- local name=norm(m.p):match("([^/]+)$")
- if norm(raw)~=name and raw~=m.n then return false end
- local seen=paths[name] or {}
- local count=0
- for _ in pairs(seen) do count=count+1 end
- return count==1 and seen[norm(m.p)]==true
+ if raw:find("/",1,true) or raw:find("\\",1,true) or raw:match("^%a:") then
+  return norm(raw)==norm(m.p)
+ end
+ local name=source_name(m.p,m.p)
+ if source_name(raw,m.p)~=name then return false end
+ local count,found=0,false
+ for path in pairs(paths) do
+  if source_name(path,m.p)==name then
+   count=count+1
+   if path==norm(m.p) then found=true end
+  end
+ end
+ return count==1 and found
 end
 local function opts(mode)
  assert(mode and resolve.AUDIO_SYNC_MODE and resolve.AUDIO_SYNC_CHANNEL_NUMBER and resolve.AUDIO_SYNC_RETAIN_EMBEDDED_AUDIO and resolve.AUDIO_SYNC_RETAIN_VIDEO_METADATA,"sync constants unavailable")
  return {[resolve.AUDIO_SYNC_MODE]=mode,[resolve.AUDIO_SYNC_CHANNEL_NUMBER]=1,[resolve.AUDIO_SYNC_RETAIN_EMBEDDED_AUDIO]=true,[resolve.AUDIO_SYNC_RETAIN_VIDEO_METADATA]=true}
 end
 local function marker(row,v,a,vf)
- local vm,am=call(v,"GetMarkers"),call(a,"GetMarkers")
- assert(type(vm)=="table" and type(am)=="table" and not next(vm) and not next(am),"existing markers or API unavailable")
+ local vm,am=markers(v),markers(a)
+ assert(not next(vm) and not next(am),"existing markers")
  local af=fps(a) or 25
  local rounded=nearest(row.o*vf)/vf
  local vi,ai,best
@@ -196,18 +245,22 @@ local function marker(row,v,a,vf)
  assert(best and best<1e-7,"no valid exact rounded marker pair")
  local token="SS-"..row.id
  local function remove(i,f)
-  local m=call(i,"GetMarkers") or {}
+  local m=markers(i)
   if m[f] and m[f].customData==token then call(i,"DeleteMarkerAtFrame",f) end
-  m=call(i,"GetMarkers") or {}
+  m=markers(i)
   return not m[f]
  end
  local settings=opts(resolve.AUDIO_SYNC_MARKER)
- local ok=call(v,"AddMarker",vi,"Blue",token,"SceneSlate",1,token)==true
- if ok then ok=call(a,"AddMarker",ai,"Blue",token,"SceneSlate",1,token)==true end
- local result=false
- if ok then result=call(mp,"AutoSyncAudio",{v,a},settings)==true end
- local rv,ra=remove(v,vi),remove(a,ai)
- assert(rv and ra,"temporary marker cleanup not confirmed")
+ local success,result=pcall(function()
+  local ok=call(v,"AddMarker",vi,"Blue",token,"SceneSlate",1,token)==true
+  if ok then ok=call(a,"AddMarker",ai,"Blue",token,"SceneSlate",1,token)==true end
+  if not ok then return false end
+  return call(mp,"AutoSyncAudio",{v,a},settings)==true
+ end)
+ local cv,rv=pcall(remove,v,vi)
+ local ca,ra=pcall(remove,a,ai)
+ assert(cv and rv and ca and ra,"temporary marker cleanup not confirmed")
+ if not success then error(result,0) end
  print("SS",block,row.n,"MARKER_TARGET",rounded,"RESIDUAL_MS",(rounded-row.o)*1000,"API",result)
 end
 local function run(z)
@@ -219,7 +272,7 @@ local function run(z)
  if a then metadata(a,row.a,row) end
  if row.state~="OK" or not v or not a then
   local ok=(not v or meta_ok(v,row.v,row)) and (not a or meta_ok(a,row.a,row))
-  print("SS",block,row.n,row.state=="SINGLE" and "SINGLE" or "REVIEW",ok and "META_OK" or "META_REVIEW",uid(v),uid(a));return ok and row.state=="SINGLE"
+  print("SS",block,row.n,row.state=="SINGLE" and "SINGLE" or "REVIEW",ok and "META_OK" or "META_REVIEW",uid(v),uid(a));return ok
  end
  local vf=assert(fps(v),"source FPS missing")
  assert(math.abs(vf-num(row.v.r))<.005,"source FPS mismatch")
@@ -266,10 +319,17 @@ for _,row in ipairs(rows) do
 end
 if fail>0 then print("SS_END",block,"BLOCKED",#rows,fail);return end
 local previous=call(mp,"GetCurrentFolder")
+local processed=0
 for _,z in ipairs(ready) do
  local ok,err=pcall(run,z)
- if not ok then fail=fail+1;print("SS",block,z.row.n,"ERROR",err) elseif not err then fail=fail+1 end
+ processed=processed+1
+ if not ok then fail=fail+1;print("SS",block,z.row.n,"ERROR",err)
+ elseif not err then fail=fail+1 end
+ if fail>0 then print("SS_STOP",block,processed,#rows);break end
 end
-if previous then call(mp,"SetCurrentFolder",previous) end
+if previous then
+ local restored,ok=pcall(call,mp,"SetCurrentFolder",previous)
+ if not restored or ok~=true then fail=fail+1;print("SS_RESTORE_FAILED",block,tostring(ok)) end
+end
 print("SS_END",block,"APPLY",#rows,fail)
 '''

@@ -149,7 +149,7 @@ def mam_clip(p,m,ident,name,comments):
             if kind=='audio':
                 st=x(ci,'sourcetrack');x(st,'mediatype','audio');x(st,'trackindex',ch)
 
-MAX_COMMAND_BYTES=12000
+MAX_COMMAND_BYTES=16000  # SIZE must succeed; not a claimed Resolve limit
 MAX_ROWS_PER_BLOCK=6
 
 def lua_literal(v):
@@ -232,19 +232,19 @@ def command_blocks(manifest, max_bytes=MAX_COMMAND_BYTES, max_rows=MAX_ROWS_PER_
             trial=render(group+[row],len(blocks)+2,phase)
             if group and (len(group)>=max_rows or len(trial.encode('utf-8'))>max_bytes):
                 command=render(group,len(blocks)+2,phase)
-                blocks.append(dict(phase=phase,rows=len(group),command=command))
+                blocks.append(dict(phase=phase,rows=len(group),labels=[r['n'] for r in group],command=command))
                 group=[]
             if len(render([row],len(blocks)+2,phase).encode('utf-8'))>max_bytes:
                 omissions.append(f'{row["n"]}: {phase} exceeds command budget after partitioning')
                 continue
             group.append(row)
-        if group:blocks.append(dict(phase=phase,rows=len(group),command=render(group,len(blocks)+2,phase)))
+        if group:blocks.append(dict(phase=phase,rows=len(group),labels=[r['n'] for r in group],command=render(group,len(blocks)+2,phase)))
     longest=max((len(b['command'].encode('utf-8')) for b in blocks),default=100)
     # Exercise the actual longest command length with no project changes.
     prefix='do local s="'
     suffix='";print("SS_END",1,"SIZE_OK",#s) end'
     probe=prefix+'x'*max(1,longest-len(prefix)-len(suffix))+suffix
-    return [dict(phase='SIZE',rows=0,command=probe)]+blocks,omissions
+    return [dict(phase='SIZE',rows=0,labels=[],command=probe)]+blocks,omissions
 
 def write_commands(dest,manifest):
     blocks,omissions=command_blocks(manifest)
@@ -252,7 +252,9 @@ def write_commands(dest,manifest):
     for i,b in enumerate(blocks,1):
         name=f'Lua_{i:03d}_{b["phase"]}.txt'
         (dest/name).write_text(b['command']+'\n',encoding='utf-8')
-        index.append(dict(file=name,phase=b['phase'],rows=b['rows'],bytes=len(b['command'].encode('utf-8'))))
+        index.append(dict(file=name,phase=b['phase'],rows=b['rows'],labels=b['labels'],
+                          bytes=len(b['command'].encode('utf-8')),
+                          sha256=hashlib.sha256(b['command'].encode('utf-8')).hexdigest()))
     (dest/'lua_commands.json').write_text(json.dumps(index,indent=2),encoding='utf-8')
     return index,omissions
 
