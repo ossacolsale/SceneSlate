@@ -1,0 +1,13 @@
+# SceneSlate 3.12.0 experimental.2 — piano di collaudo Attesa Ep.1
+
+Usare una copia di un progetto Resolve Free 21.2 build 6 a 1920×1080/25 fps, con nome esplicito, non il progetto di montaggio. Usare una copia del catalogo per precauzione; i media restano originali. Selezionare tutte le scene. Importare MAM una sola volta.
+
+1. Esportazione: contare righe manifest e categorie; cercare promoted=true, audio senza video, video senza audio, sorgenti con più percorsi gerarchici, REVIEW/KO/PENDING, valutazioni discordanti. Segnalare casi assenti (non inventarli nel catalogo originale).
+2. Terminale F6: copiare SIZE e attendere SS_END SIZE_OK. Registrare lunghezza effettiva. Se fallisce fermarsi. Eseguire tutti AUDIT, prima di APPLY. Confrontare ID distinti e percorsi con manifest e Originali. MISSING = reimportazione possibile; BLOCKED = nessuna scrittura per quel blocco.
+3. APPLY: un comando alla volta. Annotare durata, eventuali limiti di console e SS_END. Verificare codice clip, Scene/Shot/Take/Description/Comments, colori e flag, originali immutati. Per le coppie OK, controllare Synced Audio, Audio Ch, TC e scarto entro mezzo frame sorgente. REVIEW/KO/PENDING non devono avere nuove associazioni.
+4. Manuale/marker: controllare offset negativo, positivo e nullo se presenti. Controllare che marker preesistenti non siano toccati. Fallback waveform fuori tolleranza: verificare quarantena e nuova identità, non seconda associazione sullo stesso item. Non forzare un fallback sul progetto originale.
+5. Rieseguire stessi blocchi. Controllare numero di MediaPoolItem, canali, offset, ID e marker; nessuna duplicazione di audio o cambiamento del sync accettato. Verificare ripetizione dopo salvataggio/riapertura.
+6. Source Viewer: selezionare un frammento di ciak in Selezione, Alternative e Scarti, F9/F10 in timeline vuota. Controllare V1/A1 camera stereo/A2 WAV, trim audio indipendente, timecode e accesso alla pagina Color. Verificare che gli inserti creati prima del sync non siano considerati prova di nuova mappatura.
+7. Salvare output Terminale da SceneSlate. Conservare manifest.json, export_report.txt, lua_commands.json e sync_report_*.txt. Indicare numero righe, SYNC_OK, SYNC_REVIEW, META_REVIEW, ERROR, marker e waveform, e casi non verificati.
+
+Risultati noti: report 09/10 confermano MAM, 11 coppie identificate, 1 sync con WAV, tre nomi/indicatori; non certificano la scrittura in serie né limiti oltre la prova in sola lettura di 1871 caratteri. SIZE è un controllo di lunghezza, non una certificazione dell'importatore. Il nuovo fallback, le reimportazioni e i rate diversi vanno verificati. Non pubblicare release stabile prima di esito positivo.

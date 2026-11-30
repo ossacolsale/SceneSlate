@@ -234,6 +234,9 @@ def command_blocks(manifest, max_bytes=MAX_COMMAND_BYTES, max_rows=MAX_ROWS_PER_
                 command=render(group,len(blocks)+2,phase)
                 blocks.append(dict(phase=phase,rows=len(group),command=command))
                 group=[]
+            if len(render([row],len(blocks)+2,phase).encode('utf-8'))>max_bytes:
+                omissions.append(f'{row["n"]}: {phase} exceeds command budget after partitioning')
+                continue
             group.append(row)
         if group:blocks.append(dict(phase=phase,rows=len(group),command=render(group,len(blocks)+2,phase)))
     longest=max((len(b['command'].encode('utf-8')) for b in blocks),default=100)

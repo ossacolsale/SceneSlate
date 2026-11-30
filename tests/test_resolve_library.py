@@ -92,7 +92,8 @@ class LibraryTests(unittest.TestCase):
                          sum(not len(n.find('children')) for n in root.findall('.//bin')),0)
         self.assertTrue(all(x.text.startswith('file:') for x in root.findall('.//pathurl')))
         self.assertEqual(root.find('.//file/timecode/string').text,'05:25:20:12')
-        self.assertTrue((dest/'sync_library.lua').is_file())
+        self.assertTrue((dest/'lua_commands.json').is_file())
+        self.assertFalse((dest/'sync_library.lua').exists())
         self.assertEqual(self.c,before)
 
     def test_missing_source_and_timecode(self):
@@ -107,22 +108,71 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(lib.tc_frames('00:01:00;02',Fraction(30000,1001)),1800)
         self.assertIsNone(lib.tc_frames('00:01:00;00',Fraction(30000,1001)))
 
+    def test_names_and_single_sides(self):
+        row=dict(scene=3,shot=2,subshot='A',take=4,video={'quality':'B'},audio={'quality':'R'})
+        self.assertEqual(lib.compact_name(row),'S03-R02A-C04-BR')
+        row.update(subshot='+',audio=None,scene=103,take=101)
+        self.assertEqual(lib.compact_name(row),'S103-R02[+]-C101-B-')
+        row.update(subshot='01',video=None,audio={'quality':'S'})
+        self.assertEqual(lib.compact_name(row),'S103-R02[01]-C101--S')
+        row.update(subshot='é [A]')
+        self.assertIn('%C3%A9',lib.compact_name(row))
+
+    def test_blocks_escape_and_partition(self):
+        for h in (1,2,3):
+            t=self.add(h)
+            t['description']='line 1\nline 2 "quotes" \\\\ à \u2028 -- text'
+        with patch.object(lib,'probe',side_effect=self.probe):
+            dest,_,_=lib.export_library(self.c,self.base,[3],ffprobe='mock',project_name='Test "name"')
+        m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
+        index=json.loads((dest/'lua_commands.json').read_text(encoding='utf-8'))
+        phases=[i['phase'] for i in index]
+        self.assertEqual(phases[0],'SIZE')
+        self.assertLess(max(i for i,p in enumerate(phases) if p=='AUDIT'),min(i for i,p in enumerate(phases) if p=='APPLY'))
+        self.assertEqual(sum(i['rows'] for i in index if i['phase']=='APPLY'),3)
+        for i in index:
+            cmd=(dest/i['file']).read_text(encoding='utf-8').rstrip('\n')
+            self.assertNotIn('\n',cmd);self.assertNotIn('\r',cmd);self.assertNotIn('\u2028',cmd)
+            self.assertEqual(len(cmd.encode('utf-8')),i['bytes'])
+            self.assertLessEqual(i['bytes'],lib.MAX_COMMAND_BYTES)
+            for forbidden in ('dofile(', 'loadfile(', 'io.open(', 'debug.getinfo(', 'os.date('):
+                self.assertNotIn(forbidden,cmd)
+        blocks,omissions=lib.command_blocks(m,max_rows=1)
+        self.assertFalse(omissions)
+        self.assertEqual(len(blocks),7)
+        self.assertTrue(all(b['rows']==1 for b in blocks[1:]))
+        self.assertIn(r'\010',lib.lua_literal('a\nb'))
+        self.assertIn(r'\000',lib.lua_literal('\x00'))
+        self.assertIn(r'\"',lib.lua_literal('"'))
+        m['rows'][0]['descriptions'][3]='x'*13000
+        blocks,omissions=lib.command_blocks(m)
+        self.assertTrue(any('APPLY exceeds' in o for o in omissions))
+        self.assertEqual(sum(b['rows'] for b in blocks if b['phase']=='APPLY'),2)
+
     @unittest.skipUnless(shutil.which('lua5.4') or shutil.which('lua'),'Lua interpreter for mock API test')
     def test_internal_lua_simulation_and_repeat(self):
-        for h,lag,method in [(1,-6.939585,'waveform'),(2,.138,'manual'),(3,0.,'manual')]:
-            self.add(h,offset=lag,method=method)
+        t=self.add(1,offset=-6.939585)
+        self.add(2,'R','S',offset=.138,method='manual',video=Path(t['video']['path']))
+        self.add(3,'S','B',offset=0.,method='manual')
+        self.add(1,scene=4,offset=-1.3)
+        core.add_media(self.c,3,2,self.media('single.wav'),'audio')
         with patch.object(lib,'probe',side_effect=self.probe):
-            dest,_,_=lib.export_library(self.c,self.base,[3],ffprobe='mock')
+            dest,_,_=lib.export_library(self.c,self.base,ffprobe='mock',project_name='Test Resolve')
         m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
-        driver='local manifest = '+lib.lua_literal(m)+'\n'+MOCK_LUA
+        blocks,omissions=lib.command_blocks(m,max_rows=1)
+        self.assertFalse(omissions)
+        driver='local manifest = '+lib.lua_literal(m)+'\nlocal commands='+lib.lua_literal([b['command'] for b in blocks])+'\n'+MOCK_LUA
         script=dest/'driver.lua';script.write_text(driver,encoding='utf-8')
-        p=subprocess.run([shutil.which('lua5.4') or shutil.which('lua'),str(script),str(dest/'sync_library.lua')],
-            capture_output=True,text=True,timeout=20)
+        p=subprocess.run([shutil.which('lua5.4') or shutil.which('lua'),str(script)],
+            capture_output=True,text=True,timeout=30)
         self.assertEqual(p.returncode,0,p.stdout+p.stderr)
-        report=(dest/'sync_report.tsv').read_text(encoding='utf-8')
-        self.assertIn('OK_WAVEFORM',report)
-        self.assertEqual(report.count('\tOK_MARKER\t'),2)
-        self.assertEqual(report.count('\tSKIP_JOURNAL\t'),3)
+        self.assertIn('WAVEFORM\tSYNC_OK',p.stdout)
+        self.assertEqual(p.stdout.count('\tMARKER\tSYNC_OK'),3)
+        self.assertEqual(p.stdout.count('\tEXISTING_PRESERVED\tSYNC_OK'),4)
+        self.assertIn('WRONG_PROJECT_TEST_OK',p.stdout)
+        self.assertIn('SHARED_ID_TEST_OK',p.stdout)
+        self.assertIn('FALLBACK_OK',p.stdout)
+        self.assertNotIn('META_REVIEW',p.stdout)
 
 MOCK_LUA=r'''
 local counter=0
@@ -142,35 +192,64 @@ local function find(parent,name)
 end
 local root=newFolder("Master")
 local pkg=addFolder(root,manifest.root)
+local orig=addFolder(pkg,"00 – Originals")
+local sources,originals,occurrences={},{},{}
 local function item(m)
     counter=counter+1
-    local i={uid=tostring(counter),marks={},props={
-        ["File Path"]=m.path,["Clip Name"]=m.alias,["FPS"]="25",["Frames"]="960",
+    local i={uid=tostring(counter),marks={},metadata={},flags={},color="",props={
+        ["File Path"]=m.path,["File Name"]=m.original_name,["Clip Name"]=m.original_name,["FPS"]="25",["Frames"]="960",
         ["Audio Ch"]=tostring(m.channels),["Synced Audio"]="",["Audio Offset"]="0",
         ["Start TC"]=m.timecode or ""}}
     function i:GetUniqueId() return self.uid end
     function i:GetName() return self.props["Clip Name"] end
     function i:GetClipProperty(k) return self.props[k] or "" end
-    function i:SetClipProperty(k,v) self.props[k]=v;return true end
-    function i:SetMetadata(k,v) return true end
-    function i:SetClipColor(c) return true end
+    function i:SetName(v) self.props["Clip Name"]=v;return true end
+    function i:SetMetadata(k,v) self.metadata[k]=v;return true end
+    function i:GetMetadata(k) return self.metadata[k] or "" end
+    function i:SetClipColor(c) assert(c~="Red");self.color=c;return true end
+    function i:GetClipColor() return self.color end
+    function i:AddFlag(c) table.insert(self.flags,c);return true end
+    function i:GetFlagList() return self.flags end
     function i:GetMarkers() return self.marks end
-    function i:AddMarker(f,c,n,nt,d,cd) self.marks[f]={customData=cd};return true end
+    function i:AddMarker(f,c,n,nt,d,cd) assert(not self.marks[f]);self.marks[f]={customData=cd};return true end
     function i:DeleteMarkerAtFrame(f) self.marks[f]=nil;return true end
     return i
 end
 for _,row in ipairs(manifest.rows) do
     local f=pkg
     for j=2,#row.bins do f=find(f,row.bins[j]) end
-    local v,a=item(row.video),item(row.audio)
-    v.row=row
-    table.insert(f.clips,v);table.insert(f.clips,a)
+    for _,kind in ipairs({"video","audio"}) do
+        local m=row[kind]
+        if m then
+            sources[m.path]=m
+            if not originals[m.path] then
+                local o=item(m)
+                originals[m.path]=o
+                table.insert(find(orig,kind:upper()).clips,o)
+            end
+            local i=item(m);i.row=row
+            table.insert(f.clips,i)
+            occurrences[#occurrences+1]={i=i,f=f,row=row,kind=kind}
+        end
+    end
 end
-local pool={calls=0}
+local pool={calls=0,current=root}
 function pool:GetRootFolder() return root end
-function pool:GetUniqueId() return "pool-1" end
-function pool:GetCurrentFolder() return root end
-function pool:SetCurrentFolder(f) return true end
+function pool:GetCurrentFolder() return self.current end
+function pool:SetCurrentFolder(f) self.current=f;return true end
+function pool:AddSubFolder(f,n) return addFolder(f,n) end
+function pool:ImportMedia(paths)
+    local i=item(assert(sources[paths[1]]));table.insert(self.current.clips,i);return {i}
+end
+function pool:MoveClips(items,dest)
+    local i=items[1]
+    local function remove(f)
+        for k,x in ipairs(f.clips) do if x==i then table.remove(f.clips,k);return true end end
+        for _,b in ipairs(f.folders) do if remove(b) then return true end end
+        return false
+    end
+    assert(remove(root));table.insert(dest.clips,i);return true
+end
 function pool:AutoSyncAudio(items,st)
     self.calls=self.calls+1
     assert(st[3]==true and st[4]==true and st[2]==1,"settings")
@@ -178,26 +257,51 @@ function pool:AutoSyncAudio(items,st)
     assert(v.props["Synced Audio"]=="","duplicate attachment")
     local lag
     if st[1]==10 then
-        assert(v.row.method~="manual","manual must not waveform")
+        assert(v.row and v.row.method~="manual","manual must not waveform")
         lag=-173.75
     else
         local vi,ai=next(v.marks),next(a.marks)
         assert(vi and ai,"marker missing")
         lag=ai-vi
     end
-    v.props["Synced Audio"]=a:GetName()
+    v.props["Synced Audio"]=a.props["File Name"]
     v.props["Audio Offset"]=tostring(lag)
     v.props["Audio Ch"]="3"
     return true
 end
-local project={}
+local project={name="Wrong project"}
 function project:GetMediaPool() return pool end
-function project:GetUniqueId() return "project-1" end
+function project:GetName() return self.name end
 local manager={}
 function manager:GetCurrentProject() return project end
 resolve={AUDIO_SYNC_MODE=1,AUDIO_SYNC_CHANNEL_NUMBER=2,AUDIO_SYNC_RETAIN_EMBEDDED_AUDIO=3,
          AUDIO_SYNC_RETAIN_VIDEO_METADATA=4,AUDIO_SYNC_WAVEFORM=10,AUDIO_SYNC_MARKER=11}
 function resolve:GetProjectManager() return manager end
-dofile(arg[1]);assert(pool.calls==3,"first run should sync three pairs")
-dofile(arg[1]);assert(pool.calls==3,"rerun must not sync again")
+local compiled={}
+for i,line in ipairs(commands) do compiled[i]=assert(load(line)) end
+-- The harness compiles console lines; the lines themselves run without host APIs.
+io=nil;debug=nil;package=nil;os=nil;dofile=nil;loadfile=nil;load=nil
+local ok=pcall(compiled[#compiled]);assert(not ok and pool.calls==0)
+print("WRONG_PROJECT_TEST_OK")
+project.name=manifest.project_name
+-- Simulate aliasing an original ID in a target bin; the write block must refuse it.
+local first=occurrences[1]
+local previous=first.i.uid
+first.i.uid=originals[first.i.props["File Path"]].uid
+for i,line in ipairs(commands) do
+    if line:find('SS_END",block,"APPLY',1,true) then compiled[i]();break end
+end
+assert(pool.calls==0 and first.i.props["Clip Name"]==first.i.props["File Name"])
+first.i.uid=previous
+print("SHARED_ID_TEST_OK")
+for _,fn in ipairs(compiled) do fn() end
+assert(pool.calls==5,"four pairs plus one fallback marker")
+local diag=find(pkg,"99 – Sync diagnostics")
+assert(#diag.folders==1 and #diag.folders[1].clips==1,"fallback quarantined")
+print("FALLBACK_OK")
+for _,o in pairs(originals) do
+    assert(o.props["Clip Name"]==o.props["File Name"] and o.props["Synced Audio"]=="" and next(o.metadata)==nil)
+end
+for _,fn in ipairs(compiled) do fn() end
+assert(pool.calls==5,"rerun must not add audio")
 '''
