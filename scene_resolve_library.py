@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.0-experimental.2'
+APP_VERSION='3.12.0-experimental.3'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -256,6 +256,9 @@ def write_commands(dest,manifest):
                           bytes=len(b['command'].encode('utf-8')),
                           sha256=hashlib.sha256(b['command'].encode('utf-8')).hexdigest()))
     (dest/'lua_commands.json').write_text(json.dumps(index,indent=2),encoding='utf-8')
+    (dest/'command_integrity.json').write_text(json.dumps({
+        'manifest':digest(manifest),'index':digest(index),'omissions':omissions
+    },ensure_ascii=False,indent=2),encoding='utf-8')
     return index,omissions
 
 def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_name=None):
@@ -357,14 +360,15 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     (dest/'LEGGIMI_README.txt').write_text(INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.0 experimental.2
+INSTRUCTIONS="""SceneSlate 3.12.0 experimental.3
 IT — Usa una copia del progetto temporaneo con il nome esatto indicato nel manifest.
 1. Importa library_mam.xml dal menu contestuale del Media Pool, Import Media from XML.
    Non importare lo stesso pacchetto due volte.
 2. In SceneSlate apri i comandi Lua dell'esportazione; in Resolve premi F6, seleziona Lua.
 3. Copia il comando SIZE, incollalo nel Terminale e premi Invio. Deve comparire SS_END SIZE_OK.
    La prova di sola lettura verifica la lunghezza, non certifica la scrittura in serie.
-4. Copia i blocchi AUDIT in ordine. Controlla SS_END AUDIT e gli ID; se BLOCKED fermati.
+4. Copia i blocchi AUDIT in ordine. Incolla il rapporto completo in SceneSlate e convalida
+   gli AUDIT globalmente prima di sbloccare APPLY; se BLOCKED fermati.
    MISSING indica una possibile reimportazione indipendente (solo con originale verificato).
 5. Copia i blocchi APPLY in ordine; attendi SS_END APPLY prima del successivo.
    SYNC_REVIEW, META_REVIEW o ERROR richiedono controllo. Nessun comando modifica il progetto sbagliato.
@@ -381,7 +385,9 @@ Open the Lua commands in SceneSlate, F6 Terminal in Resolve, select Lua.
 Paste SIZE first, press Enter, check SS_END SIZE_OK. This probes length, not write scaling.
 Paste AUDIT blocks, check SS_END AUDIT and IDs, stop on BLOCKED. MISSING may be recovered
 by an independent import only if the original is verified. Paste APPLY blocks in order;
-wait for SS_END APPLY, review SYNC_REVIEW/META_REVIEW/ERROR. Save the console output in SceneSlate.
+wait for SS_END APPLY, stop on any nonzero failures, SYNC_REVIEW/META_REVIEW/ERROR.
+Validate the complete SIZE/AUDIT output in SceneSlate before unlocking APPLY.
+Windows UI Automation diagnostic is read-only; automatic writes are not enabled.
 Commands are also stored in Lua_NNN_*.txt, one physical line each.
 Save Resolve and verify Source Viewer, In/Out, F9/F10 and both audio sources.
 Existing sync is preserved. Wrong new waveform attachments are quarantined; fresh items use markers.

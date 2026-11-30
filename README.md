@@ -1,4 +1,4 @@
-# SceneSlate 3.12.0 — experimental.2
+# SceneSlate 3.12.0 — experimental.3
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
@@ -6,7 +6,7 @@ SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkint
 
 Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
 
-## 3.12.0 experimental.2 — Resolve editing library
+## 3.12.0 experimental.3 — Resolve editing library
 
 Export… → DaVinci Resolve editing library → select scenes and enter the exact
 destination Resolve project name. Use a disposable project. Import library_mam.xml
@@ -17,11 +17,15 @@ copy one command with **Copy Lua command**, paste and press Enter. Wait for SS_E
 
 Run SIZE first (read-only probe of the longest line), then all AUDIT commands.
 Stop on BLOCKED or missing SS_END. Only then run APPLY in order. Commands are
-self-contained single physical lines (up to 12,000 UTF-8 bytes, maximum six rows
+self-contained single physical lines (up to 16,000 UTF-8 bytes, maximum six rows
 per block); the exact limit for Resolve writes remains unknown. The SIZE probe
 does not certify writing. Oversized individual rows are explicitly reported,
 never truncated. Read-only preflight repeats before every APPLY batch. No external
 interpreter, filesystem access from Lua or external scripting is required.
+Before copying APPLY, use **Validate global audit** and paste the complete SIZE/AUDIT output.
+SceneSlate checks every expected row and globally distinct IDs, rejects incomplete packages,
+and saves the audit report. On Windows, **Windows console diagnostic** inventories accessible
+Resolve controls without sending commands. Automatic console transport is not yet validated.
 Save the Terminal output in SceneSlate using Save console output….
 
 Video codes use stable catalog ratings B/R/S in both UI languages, e.g.

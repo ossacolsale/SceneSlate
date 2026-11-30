@@ -2319,17 +2319,8 @@ class SceneSlateApp:
             if not path:return
         path=Path(path)
         try:
-            index=json.loads((path/'lua_commands.json').read_text(encoding='utf-8'))
-            manifest=json.loads((path/'manifest.json').read_text(encoding='utf-8'))
-            commands=[]
-            for item in index:
-                name=item['file']
-                if Path(name).name!=name:raise ValueError('Invalid command filename')
-                text=(path/name).read_text(encoding='utf-8').rstrip('\r\n')
-                if not text or '\n' in text or '\r' in text:raise ValueError('Command must be one physical line')
-                if len(text.encode('utf-8'))!=item['bytes']:raise ValueError('Command length mismatch')
-                commands.append((item,text))
-            if not commands:raise ValueError('No Lua commands')
+            from scene_resolve_transfer import load_package, validate_audit
+            manifest,commands=load_package(path)
         except (OSError,ValueError,TypeError,KeyError) as exc:
             messagebox.showerror(self.tr('Export failed'),str(exc),parent=self.root);return
         win=tk.Toplevel(self.root)
@@ -2349,6 +2340,38 @@ class SceneSlateApp:
         detail=tk.StringVar()
         ttk.Label(pane,textvariable=detail,wraplength=620).pack(anchor='w',pady=6)
         copied=set()
+        audited=False
+        def approve_audit():
+            nonlocal audited
+            audited=False
+            dialog=tk.Toplevel(win);dialog.title(self.tr('Validate global audit'));dialog.transient(win)
+            ttk.Label(dialog,text=self.tr('Paste only the complete SIZE and AUDIT output from this export.'),wraplength=620).pack(padx=12,pady=8)
+            log=tk.Text(dialog,height=15,width=80);log.pack(fill='both',expand=True,padx=12)
+            def verify():
+                nonlocal audited
+                try:
+                    value=log.get('1.0','end-1c')
+                    count,ids=validate_audit(value,commands)
+                    dest=path/('sync_report_AUDIT_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.txt')
+                    dest.write_text(value,encoding='utf-8')
+                except (ValueError,OSError) as exc:
+                    messagebox.showerror(self.tr('Export failed'),str(exc),parent=dialog);return
+                audited=messagebox.askyesno(self.tr('Validate global audit'),f"{count} takes / {ids} IDs\n"+self.tr('Authorize manual APPLY in the validated test project?'),parent=dialog)
+                dialog.destroy()
+                update()
+            ttk.Button(dialog,text=self.tr('Validate global audit'),command=verify).pack(pady=8)
+        def diagnostic():
+            from scene_resolve_console import probe_console
+            if sys.platform!='win32':
+                messagebox.showinfo(self.tr('Resolve Lua commands'),self.tr('Windows console diagnostic only.'),parent=win);return
+            messagebox.showinfo(self.tr('Resolve Lua commands'),self.tr('Open Resolve Lua Terminal. The diagnostic only inspects accessible controls; no commands are sent.'),parent=win)
+            try:
+                output=probe_console()
+                dest=path/('console_diagnostic_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.txt')
+                dest.write_text(output,encoding='utf-8')
+                messagebox.showinfo(self.tr('Resolve Lua commands'),str(dest),parent=win)
+            except Exception as exc:
+                messagebox.showerror(self.tr('Export failed'),str(exc),parent=win)
         def current():
             sel=choices.curselection()
             return sel[0] if sel else 0
@@ -2362,8 +2385,8 @@ class SceneSlateApp:
             nxt.configure(state='normal' if n+1<len(commands) else 'disabled')
         def copy_command():
             n=current()
-            if commands[n][0]['phase']=='APPLY' and any(i not in copied for i,(item,_) in enumerate(commands) if item['phase'] in ('SIZE','AUDIT')):
-                messagebox.showwarning(self.tr('Resolve Lua commands'),self.tr('Copy and run SIZE and every AUDIT block first.'),parent=win);return
+            if commands[n][0]['phase']=='APPLY' and not audited:
+                messagebox.showwarning(self.tr('Resolve Lua commands'),self.tr('Validate global audit before APPLY.'),parent=win);return
             win.clipboard_clear();win.clipboard_append(commands[n][1]);win.update_idletasks()
             copied.add(n);update()
             detail.set(f"{commands[n][0]['file']}  •  {self.tr('Command copied. Paste into Resolve and press Enter.')}")
@@ -2373,8 +2396,11 @@ class SceneSlateApp:
         ttk.Button(controls,text=self.tr('Copy Lua command'),command=copy_command,style='Primary.TButton').pack(side='left',padx=5)
         ttk.Button(controls,text=self.tr('Save console output…'),command=lambda:self.save_resolve_console_output(win,path)).pack(side='left')
         ttk.Button(controls,text=self.tr('Close'),command=win.destroy).pack(side='right')
+        extra=ttk.Frame(pane);extra.pack(fill='x',pady=4)
+        ttk.Button(extra,text=self.tr('Validate global audit'),command=approve_audit).pack(side='left')
+        ttk.Button(extra,text=self.tr('Windows console diagnostic'),command=diagnostic).pack(side='left',padx=5)
         choices.bind('<<ListboxSelect>>',update)
-        select(0);center_window(win,self.root,680,480)
+        select(0);center_window(win,self.root,740,520)
 
     def save_resolve_console_output(self,parent,path):
         win=tk.Toplevel(parent);win.title(self.tr('Save console output…'));win.transient(parent)

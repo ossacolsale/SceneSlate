@@ -402,6 +402,13 @@ EN_TO_IT.update({
     'Copy and run SIZE and every AUDIT block first.':'Copia ed esegui prima SIZE e tutti i blocchi AUDIT.',
     'Command copied. Paste into Resolve and press Enter.':'Comando copiato. Incollalo in Resolve e premi Invio.',
     'Save console output…':'Salva esito console…',
+    'Validate global audit':'Convalida audit globale',
+    'Paste only the complete SIZE and AUDIT output from this export.':'Incolla soltanto l’output completo SIZE e AUDIT di questa esportazione.',
+    'Authorize manual APPLY in the validated test project?':'Autorizzi APPLY manuale nel progetto di prova convalidato?',
+    'Validate global audit before APPLY.':'Convalida l’audit globale prima di APPLY.',
+    'Windows console diagnostic':'Diagnostica console Windows',
+    'Windows console diagnostic only.':'Diagnostica console disponibile solo su Windows.',
+    'Open Resolve Lua Terminal. The diagnostic only inspects accessible controls; no commands are sent.':'Apri il Terminale Lua di Resolve. La diagnostica esamina soltanto i controlli accessibili; non invia comandi.',
     'Paste the complete Resolve Terminal output here.':'Incolla qui tutto l’output del Terminale Resolve.',
 })
 

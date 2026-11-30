@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.12.0 experimental.3 — Resolve audit hardening
+- Fix Lua API exceptions, sparse lists and numeric __flags; preserve marker maps.
+- Correct Windows WAV basename matching, reject ambiguous names and mismatched full paths.
+- Increase configurable command budget to 16,000 bytes; keep SIZE probe.
+- Validate package content and all audit results before unlocking manual APPLY.
+- Stop APPLY batch on errors; record partial execution, preserve existing sync.
+- Read-only Windows UI Automation capability inventory; automatic input/output not yet validated.
+
 ## 3.12.0 experimental.2 — Resolve Terminal workflow
 
 - Self-contained numbered one-line commands, size probe, project/identity preflight and copy navigator.
