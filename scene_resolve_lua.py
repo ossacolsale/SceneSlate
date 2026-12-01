@@ -64,13 +64,18 @@ local function child(f,n)
  return hit
 end
 local p=call(call(resolve,"GetProjectManager"),"GetCurrentProject")
-assert(p and call(p,"GetName")==project_name,"WRONG PROJECT: expected "..project_name)
+assert(p,"no active Resolve project")
+local actual_project=assert(call(p,"GetName"),"project name unavailable")
+assert(project_name=="" or actual_project==project_name,"WRONG PROJECT: expected "..project_name)
+project_name=actual_project
 local mp=call(p,"GetMediaPool")
 local root=assert(call(mp,"GetRootFolder"),"Media Pool unavailable")
 local lib,ids,paths=nil,{},{}
 local function walk(f)
  if call(f,"GetName")==root_name then
-  for _,b in ipairs(kids(f)) do if tostring(assert(call(b,"GetName"),"folder name unavailable")):match("^Scen[ae] %d+") then assert(not lib or lib==f,"duplicate library");lib=f end end
+  local has_scene=false
+  for _,b in ipairs(kids(f)) do if tostring(assert(call(b,"GetName"),"folder name unavailable")):match("^Scen[ae] %d+") then has_scene=true end end
+  if has_scene then assert(not lib,"duplicate library");lib=f end
  end
  for _,i in ipairs(clips(f)) do
   local k=uid(i)

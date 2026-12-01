@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.0-experimental.4'
+APP_VERSION='3.12.0-experimental.5'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -214,7 +214,6 @@ def command_blocks(manifest, max_bytes=MAX_COMMAND_BYTES, max_rows=MAX_ROWS_PER_
     if max_rows<1 or max_bytes<1:raise ValueError('invalid command limits')
     rows=[console_row(r) for r in manifest['rows']]
     project=manifest['project_name']
-    if not project.strip():raise ValueError('Resolve project name is required.')
     prefix='do local project_name='+lua_literal(project)+';local root_name='+lua_literal(manifest['root'])+';local originals_name='+lua_literal('00 – Originali' if manifest['language']=='it' else '00 – Originals')+';'
     blocks=[];omissions=[]
     def render(group,index,phase):
@@ -261,11 +260,25 @@ def write_commands(dest,manifest):
     },ensure_ascii=False,indent=2),encoding='utf-8')
     return index,omissions
 
-def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_name=None):
+def scene_scope(numbers,all_selected=False):
+    numbers=sorted(set(numbers))
+    ranges=[]
+    for n in numbers:
+        if ranges and n==ranges[-1][1]+1:ranges[-1][1]=n
+        else:ranges.append([n,n])
+    text='S'+'+'.join(f'{a:03d}' if a==b else f'{a:03d}-{b:03d}' for a,b in ranges)
+    if len(text)>55:text=f'S{numbers[0]:03d}-{numbers[-1]:03d}_{len(numbers)}sc_{digest(numbers)[:8]}'
+    return ('ALL_' if all_selected else '')+text
+
+def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_name=None,transfer_budget=None):
     """Create one new package, even when exporting the same catalog again."""
-    project_name=(project_name if project_name is not None else c.get('name','')).strip()
-    if not project_name:raise core.CatalogError('Resolve project name is required.')
-    rows=select_rows(c,scenes)
+    from scene_resolve_capacity import valid_budget,DEFAULT_BUDGET
+    transfer_budget=valid_budget(DEFAULT_BUDGET if transfer_budget is None else transfer_budget)
+    project_name=(project_name or '').strip()
+    catalog_name=core.catalog_name(c)
+    all_numbers=sorted(s['number'] for s in c['scenes'])
+    selected=all_numbers if scenes is None else sorted(set(scenes)&set(all_numbers))
+    rows=select_rows(c,selected)
     if not rows:raise core.CatalogError('No takes in selected scenes.')
     exe=ffprobe or sync.executables()[1]
     if not exe:raise core.CatalogError('FFprobe is required for Resolve library export.')
@@ -298,9 +311,12 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
         for row in rows for kind in ('video','audio') if row[kind] and row[kind].get('available'))
     # Stable ID includes source fingerprints and placement. Distinct packages never
     # overwrite an existing project bin; repeated execution of one package is audited.
-    stamp=datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-    root_name='SceneSlate 3.12 – '+stamp
-    dest=Path(directory)/('Resolve_Library_'+stamp)
+    from uuid import uuid4
+    stamp=datetime.now().strftime('%Y-%m-%d_%H%M%S')
+    scope=scene_scope(selected,selected==all_numbers)
+    package_id=uuid4().hex
+    root_name=f'{core.safe_component(catalog_name,48)}_Resolve_{scope}_{stamp}_{package_id[:10]}'
+    dest=Path(directory)/root_name
     dest.mkdir(parents=True,exist_ok=False)
     root=E.Element('xmeml',version='5');project=x(root,'project');x(project,'name',root_name)
     top=x(project,'children');bins={};originals=set()
@@ -343,6 +359,7 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
                     m,'orig-'+digest(okey)[:20],med['original_name'],med['path'])
     E.indent(root,space='  ');E.ElementTree(root).write(dest/'library_mam.xml',encoding='utf-8',xml_declaration=True)
     manifest={'version':APP_VERSION,'root':root_name,'rows':rows,'language':language,'project_name':project_name,
+              'catalog_name':catalog_name,'selected_scenes':selected,'package_id':package_id,'transfer_budget':transfer_budget,
               'timeline_fps':25,'timeline_resolution':[1920,1080]}
     (dest/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,allow_nan=False),encoding='utf-8')
     legacy_index,legacy_omissions=write_commands(dest,manifest)
@@ -354,7 +371,7 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     report=[f'SceneSlate {APP_VERSION} — Resolve library',f'Takes: {len(rows)}',
         *[f'{CATEGORIES[k][lang]}: {n}' for k,n in sorted(counts.items())],
         '', 'Rejected-only angles: '+', '.join(sorted(set(f'S{r["scene"]:02d}-R{shot_code(r)}' for r in rows if r['only_reject']))),
-        f'Resolve project: {project_name}',f'Commands: {len(command_index)}; longest: {max(i["bytes"] for i in command_index)} UTF-8 bytes',
+        f'SceneSlate project: {catalog_name}',f'Resolve project: {project_name or "ACTIVE"}',f'Scenes: {selected}',f'Command budget: {transfer_budget} bytes',f'Commands: {len(command_index)}; longest: {max(i["bytes"] for i in command_index)} UTF-8 bytes',
         '', 'EXPORT ERRORS:',*issues,'','METADATA OMISSIONS (not export failures):',*dict.fromkeys(omissions),
         '', 'Autonomous transfer: global preflight and checked payload before any writes. Legacy Lua files retained.',
         'Real Resolve Free 21.2: experimental.3 validated on 11 takes; 32 KiB payload and persistent functions tested. New autonomous workflow pending real validation.',
@@ -363,8 +380,8 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     (dest/'LEGGIMI_README.txt').write_text(INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.0 experimental.4
-IT — Usa una copia del progetto con il nome esatto del manifest.
+INSTRUCTIONS="""SceneSlate 3.12.0 experimental.5
+IT — Usa una copia del progetto attivo; nome Resolve facoltativo, se indicato deve corrispondere.
 1. Importa library_mam.xml dal menu contestuale del Media Pool, Import Media from XML. Una sola volta.
 2. In Resolve premi F6 e seleziona Lua. In SceneSlate copia il comando di trasferimento.
 3. Incolla e premi Invio. Se ci sono più comandi, esegui INIT e DATA in ordine, attendendo SS_INIT_OK / SS_DATA_OK.
@@ -375,7 +392,7 @@ IT — Usa una copia del progetto con il nome esatto del manifest.
 Nessun SIZE separato o copia degli AUDIT. File Transfer_NNN_*.txt autonomi; Lua_NNN_*.txt sono il fallback
 experimental.3, da usare solo seguendo il protocollo precedente (SIZE/AUDIT globale prima di APPLY).
 Originali e media fisici invariati; sync esistente preservata, nessun rollback automatico.
-EN — Use a disposable project matching the manifest, import library_mam.xml once.
+EN — Use a disposable active project; if a destination name is specified it must match. Import library_mam.xml once.
 Open Lua Terminal (F6), copy the transfer command, paste and press Enter.
 For staged transfers run INIT and each DATA in order; wait for SS_INIT_OK / SS_DATA_OK.
 RUN or single TRANSFER checks payload and global audit before writes.

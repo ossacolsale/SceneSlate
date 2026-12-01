@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.12.0 experimental.5
+- Named projects, independent recovery drafts, recent projects, safe switching and save-as.
+- Human-readable export directories and root bins with selected scenes and unique suffix.
+- Optional destination name; active project root identity verified during transfer.
+- Read-only interactive Lua capacity calibration with exact response, persistent budget and bounded search.
+- Per-take progress and per-scene completion; inspect before rerunning a partial package.
+- Keep proven synchronization algorithms; no automatic rollback.
+
 ## 3.12.0 experimental.4 — Autonomous Resolve transfer
 - One command when it fits 30 KiB; staged persistent engine for larger packages.
 - Length-prefixed UTF-8 payload, checksum and ordered staging; global preflight before writes.

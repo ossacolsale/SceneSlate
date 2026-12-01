@@ -1,4 +1,4 @@
-# SceneSlate 3.12.0 — experimental.4
+# SceneSlate 3.12.0 — experimental.5
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
@@ -6,10 +6,33 @@ SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkint
 
 Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
 
+## 3.12.0 experimental.5 — Projects and scalable Resolve exports
+
+New projects have a persistent name. Rename through Tools; Recent projects lists
+saved catalogs and separate local recovery drafts. Switching or closing first
+saves the active catalog or draft atomically; failures block switching. Saving
+a draft by name removes only that draft after a successful save. Older autosaves
+are migrated. The title shows the project name. Recovery drafts are machine-local,
+not a substitute for named files/backups.
+
+Resolve exports use the catalog name, scene range/list, date/time and unique
+package suffix for the directory and root bin. Complete selection includes ALL.
+The Resolve destination name is optional (blank = active project); Lua checks
+the unique package and root identity before writes. Do not import twice.
+Tools > Lua console capacity calibrates the actual F6 input with read-only
+mixed Unicode length/checksum probes; progressively doubles then narrows to
+4 KiB steps, up to 1 MiB. Budget is 95% of the largest verified test (rounded
+down, minimum 16 KiB); defaults to 30 KiB. Re-export after calibration. It
+measures tested commands, not a universal console guarantee.
+Progress and scene-completion lines show which scenes finished. For recovery,
+re-run the same package only after inspecting a partial result; full preflight
+and existing-attachment readback remain mandatory. No automatic rollback or
+durable skip checkpoint yet.
+
 ## 3.12.0 experimental.4 — Resolve editing library
 
 Export… → DaVinci Resolve editing library → select scenes and enter the exact
-destination project. Use a disposable project. Import library_mam.xml once.
+destination project if desired. Use a disposable project. Import library_mam.xml once.
 In Resolve Free 21.2 press F6, select Lua. Copy the transfer command in SceneSlate,
 paste and press Enter. Small packages use one TRANSFER command; large packages
 use INIT, ordered DATA chunks and RUN. Wait for each acknowledgement.

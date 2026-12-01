@@ -57,3 +57,45 @@ def draft_file(directory=None):
 def legacy_draft_file(directory=None):
     # Used by versions through 3.1 for non-destructive recovery.
     return Path(directory or config_dir()) / 'bozza_autosalvata.sceneslate.json'
+
+
+def draft_path(directory, ident):
+    import re
+    if not isinstance(ident,str) or not re.fullmatch(r'[0-9a-f]{32}',ident):
+        raise ValueError('Invalid draft ID')
+    return Path(directory or config_dir())/'drafts'/(ident+'.sceneslate.json')
+
+
+def new_draft_id():
+    from uuid import uuid4
+    return uuid4().hex
+
+
+def available_drafts(directory=None):
+    import re
+    base=Path(directory or config_dir())
+    files=[]
+    for p in (base/'drafts').glob('*.sceneslate.json'):
+        ident=p.name.split('.')[0]
+        if re.fullmatch(r'[0-9a-f]{32}',ident):
+            try:files.append((p.stat().st_mtime,ident,p))
+            except OSError:pass
+    return sorted(files,reverse=True)
+
+
+def adopt_legacy_drafts(directory=None):
+    """Copy each legacy draft atomically to a separate durable slot first.
+    Leave any unreadable/unwritable source untouched for manual recovery.
+    """
+    import scene_core as core
+    adopted=[]
+    for old in (draft_file(directory),legacy_draft_file(directory)):
+        if not old.is_file():continue
+        try:
+            catalog=core.load_catalog(old)
+            ident=new_draft_id()
+            core.save_catalog(catalog,draft_path(directory,ident))
+            old.unlink()
+            adopted.append(ident)
+        except (OSError,ValueError,TypeError,KeyError):continue
+    return adopted

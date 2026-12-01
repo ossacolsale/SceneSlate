@@ -1,4 +1,4 @@
-"""SceneSlate 3.12.0-experimental.4 catalog engine: scene/shot/subshot/take with video/audio pairs.
+"""SceneSlate 3.12.0-experimental.5 catalog engine: scene/shot/subshot/take with video/audio pairs.
 
 No media file is modified. This module has no GUI dependencies.
 """
@@ -8,6 +8,7 @@ import copy
 import csv
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 import sys
@@ -31,6 +32,28 @@ def new_catalog():
     return {'version': VERSION, 'name': 'New catalog',
             'settings': {'scene_label': 'Scene', 'shot_label': 'Shot', 'separator': ' / ', 'padding': 0, 'timeline_fps':25.0},
             'video_root': '', 'audio_root': '', 'scenes': []}
+
+
+def catalog_name(c, filename=None):
+    raw=c.get('name')
+    name=raw.strip() if isinstance(raw,str) else ''
+    if name and name.casefold() not in ('new catalog','nuovo catalogo','untitled','senza nome'):
+        return name
+    if filename:
+        stem=Path(filename).stem
+        if stem.lower().endswith('.sceneslate'):stem=stem[:-11]
+        if stem.strip():return stem.strip()
+    return 'New catalog'
+
+
+def safe_component(value, limit=64):
+    """Human-readable, Windows-compatible filename component."""
+    value=re.sub(r'[\x00-\x1f<>:"/\\|?*]+','_',str(value))
+    value=re.sub(r'\s+','_',value).strip(' ._')
+    value=value[:limit].rstrip(' ._') or 'SceneSlate'
+    if value.split('.')[0].upper() in {'CON','PRN','AUX','NUL',*[f'COM{i}' for i in range(1,10)],*[f'LPT{i}' for i in range(1,10)]}:
+        value='_'+value
+    return value
 
 
 def positive_number(value):
@@ -961,7 +984,7 @@ def export_all(c,directory,modes=('csv',),fps=None):
             fps=fps if fps is not None else c.get('settings',{}).get('timeline_fps',25))
         warnings.extend(xml_warnings)
     with (dest/'export_report.txt').open('w',encoding='utf-8') as f:
-        f.write(f'SceneSlate 3.12.0-experimental.4 - export report\nResolve metadata rows: {count}\n')
+        f.write(f'SceneSlate 3.12.0-experimental.5 - export report\nResolve metadata rows: {count}\n')
         f.write(f'Export modes: {", ".join(sorted(modes))}\n')
         for mode,n in counts.items():f.write(f'XML {mode} timelines: {n}\n')
         f.write('\n')

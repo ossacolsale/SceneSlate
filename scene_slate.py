@@ -387,6 +387,10 @@ class SceneSlateApp:
         self.filepath=None
         self._session_dir=session.config_dir()
         self._session= session.read_state(self._session_dir)
+        self._draft_id=None
+        self._recent_paths=[p for p in self._session.get('recent_catalogs',[]) if isinstance(p,str)] if isinstance(self._session.get('recent_catalogs',[]),list) else []
+        from scene_resolve_capacity import valid_budget, DEFAULT_BUDGET
+        self.lua_budget=valid_budget(self._session.get('lua_budget',DEFAULT_BUDGET))
         self.video_player = self._session.get('video_player','')
         if not isinstance(self.video_player,str): self.video_player='' 
         self._ffmpeg_prompt_suppressed = bool(self._session.get('ffmpeg_prompt_suppressed',False))
@@ -527,6 +531,9 @@ class SceneSlateApp:
                        variable=self._ffmpeg_ask_var,command=self.set_ffmpeg_reminders)
         self.tools_menu.add_command(label='FFmpeg download website',command=lambda:webbrowser.open(scene_dependencies.SOURCE_PAGE))
         self.tools_menu.add_separator()
+        self.tools_menu.add_command(label='Lua console capacity…',command=self.calibrate_lua)
+        self.tools_menu.add_command(label='Rename project…',command=self.rename_project)
+        self.tools_menu.add_separator()
         self.tools_menu.add_command(label='Play selected video (F4)',command=lambda:self.root.after_idle(self.play_selected_video))
         self.tools_menu.add_command(label='Video player…',command=lambda:self.root.after_idle(self.choose_video_player))
         self.tools_menu.add_command(label='Use system video player',command=self.reset_video_player)
@@ -535,7 +542,7 @@ class SceneSlateApp:
         ttk.Label(actions,text='Lingua:',style='Sub.TLabel').pack(side='right',padx=(12,0))
         language_picker.bind('<<ComboboxSelected>>',self.change_language)
         self.language_picker=language_picker
-        for label,cmd in [('Nuovo',self.new_project),('Apri…',self.open_project),('Salva',self.save),('Salva con nome…',self.save_as),('Esporta…',self.export),('↶ Annulla',self.undo)]:
+        for label,cmd in [('Nuovo',self.new_project),('Apri…',self.open_project),('Recent projects…',self.open_recent_projects),('Salva',self.save),('Salva con nome…',self.save_as),('Esporta…',self.export),('↶ Annulla',self.undo)]:
             ttk.Button(actions,text=label,command=cmd).pack(side='left',padx=3)
         paned=ttk.Panedwindow(self.root,orient='horizontal');paned.pack(fill='both',expand=True,padx=14,pady=(0,10))
         left=ttk.Frame(paned,style='Panel.TFrame',padding=12)
@@ -1060,7 +1067,10 @@ class SceneSlateApp:
     def session_data(self):
         selected=self.scene_tree.selection()
         if selected:self.last_tree_selection=selected[0]
-        return {'version':4, 'language':self.language,
+        return {'version':5, 'language':self.language,
+                'last_draft':self._draft_id if not self.filepath else None,
+                'recent_catalogs':self._recent_paths,
+                'lua_budget':self.lua_budget,
                 'ffmpeg_prompt_suppressed':self._ffmpeg_prompt_suppressed, 'last_catalog':str(self.filepath) if self.filepath else None,
                 'selected_scene_shot':self.last_tree_selection,
                 'selected_take':self.last_take_number,'active_side':self.active_side,
@@ -1082,29 +1092,59 @@ class SceneSlateApp:
         try:session.write_state(self.session_data(),self._session_dir)
         except OSError as exc:self.notice(f'Impossibile salvare le preferenze di sessione: {exc}')
 
+    def _remember_saved(self,path):
+        value=str(Path(path).expanduser().resolve())
+        self._recent_paths=[value]+[p for p in self._recent_paths if os.path.normcase(p)!=os.path.normcase(value)]
+        self._recent_paths=self._recent_paths[:50]
+
     def _remove_draft(self):
-        for draft in (session.draft_file(self._session_dir), session.legacy_draft_file(self._session_dir)):
-            try:draft.unlink(missing_ok=True)
-            except OSError:pass
+        if self._draft_id:
+            try:session.draft_path(self._session_dir,self._draft_id).unlink(missing_ok=True)
+            except OSError:pass  # retain recoverable copy on failure
+        self._draft_id=None
+
+    def _persist_current(self):
+        self.commit_notes()
+        if not self.filepath and not self._draft_id and not self.changed_unsaved and not self.catalog['scenes'] and core.catalog_name(self.catalog)=='New catalog':
+            return True
+        try:
+            if self.filepath:
+                core.save_catalog(self.catalog,self.filepath)
+                self._remember_saved(self.filepath)
+                self.changed_unsaved=False
+            else:
+                if not self._draft_id:self._draft_id=session.new_draft_id()
+                core.save_catalog(self.catalog,session.draft_path(self._session_dir,self._draft_id))
+                self.changed_unsaved=True
+            self.update_title()
+            session.write_state(self.session_data(),self._session_dir)
+            return True
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            messagebox.showerror(self.tr('Project recovery save failed'),str(exc),parent=self.root)
+            return False
 
     def startup(self, explicit_project=None):
-        """Prefer CLI project, then previous catalog, then autosaved unnamed draft."""
+        """Restore named catalog or active draft; migrate older unnamed autosaves."""
         state=self._session
         self._restoring=True
+        adopted=session.adopt_legacy_drafts(self._session_dir)
         desired=explicit_project or state.get('last_catalog')
         loaded=False
         if desired:
             try:
                 self.catalog=core.load_catalog(desired)
                 self.filepath=str(Path(desired).resolve())
+                self.catalog['name']=core.catalog_name(self.catalog,self.filepath)
+                self._remember_saved(self.filepath)
                 loaded=True
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 self.notice(f'Ultimo catalogo non disponibile: {exc}')
         if not loaded and not explicit_project:
-            draft = next((p for p in (session.draft_file(self._session_dir), session.legacy_draft_file(self._session_dir)) if p.is_file()), None)
-            if draft is not None and not state.get('last_catalog'):
+            ident=state.get('last_draft') or (adopted[0] if adopted and not desired else None)
+            if ident:
                 try:
-                    self.catalog=core.load_catalog(draft)
+                    self.catalog=core.load_catalog(session.draft_path(self._session_dir,ident))
+                    self._draft_id=ident
                     self.filepath=None
                     self.changed_unsaved=True
                     loaded=True
@@ -1151,9 +1191,11 @@ class SceneSlateApp:
     def changed(self,record=True):
         self.changed_unsaved=True
         self.update_title()
-        target=self.filepath or session.draft_file(self._session_dir)
+        if not self.filepath and not self._draft_id:self._draft_id=session.new_draft_id()
+        target=self.filepath or session.draft_path(self._session_dir,self._draft_id)
         try:
             core.save_catalog(self.catalog,target)
+            if not self.filepath:session.write_state(self.session_data(),self._session_dir)
             if self.filepath:self.changed_unsaved=False
             self.update_title()
         except (OSError,core.CatalogError) as exc:
@@ -1164,8 +1206,9 @@ class SceneSlateApp:
         self.queue_save_session()
 
     def update_title(self):
-        path=Path(self.filepath).name if self.filepath else self.tr('Senza nome')
-        self.root.title(f'{APP_NAME} — {path}' + (' *' if self.changed_unsaved else ''))
+        name=core.catalog_name(self.catalog,self.filepath)
+        suffix='' if self.filepath else ' — '+self.tr('Recovery draft')
+        self.root.title(f'{APP_NAME} — {name}{suffix}' + (' *' if self.changed_unsaved else ''))
 
     def selected_ids(self):
         sel=self.scene_tree.selection()
@@ -2015,68 +2058,97 @@ class SceneSlateApp:
         self.localize_dialog(win)
         center_window(win,self.root,460,325)
 
-    def new_project(self):
-        if not self.ask_save_unsaved():return
-        self._remove_draft()
-        self.catalog=core.new_catalog();self.filepath=None;self.undo_stack=[];self.changed_unsaved=False
-        self.last_tree_selection=None;self.last_take_number=None;self.copied_node=None
-        self._editing_node_target=None;self._editing_take_target=None
-        self.video_browser.navigate(Path.home(),update_catalog=False)
-        self.audio_browser.navigate(Path.home(),update_catalog=False)
-        self.refresh_scene_tree();self.update_title();self.notice('Nuovo catalogo creato.')
-        self.queue_save_session()
-
-    def ask_save_unsaved(self,on_close=False):
-        self.commit_notes()
-        if not self.changed_unsaved:return True
-        if on_close and not self.filepath:
-            question=('Vuoi salvare la bozza con un nome?\n\n'
-                      'Sì: scegli un file catalogo.\n'
-                      'No: la bozza autosalvata sarà recuperata al prossimo avvio.\n'
-                      'Annulla: resta nel programma.')
-        else:
-            question=('Vuoi salvare il catalogo prima di continuare?\n'
-                      'Se scegli No e apri/crei un altro catalogo, abbandoni la bozza corrente.')
-        ans=messagebox.askyesnocancel('Catalogo non salvato',question,parent=self.root)
-        if ans is None:return False
-        if ans:return self.save()
-        return True
-
-    def open_project(self):
-        if not self.ask_save_unsaved():return
-        p=filedialog.askopenfilename(parent=self.root,title='Apri catalogo',filetypes=[('Catalogo SceneSlate','*.json'),('Tutti i file','*.*')])
-        if not p:return
-        try:c=core.load_catalog(p)
-        except (OSError,ValueError,KeyError,TypeError) as exc:
-            messagebox.showerror('Apertura non riuscita',str(exc),parent=self.root);return
-        self._remove_draft()
-        self.catalog=c;self.filepath=p;self.undo_stack=[];self.changed_unsaved=False
+    def _activate_catalog(self,catalog,filepath=None,draft_id=None):
+        self.catalog=catalog;self.filepath=filepath;self._draft_id=draft_id
+        self.catalog['name']=core.catalog_name(catalog,filepath)
+        self.undo_stack=[];self.changed_unsaved=not bool(filepath)
         self.last_tree_selection=None;self.last_take_number=None;self.copied_node=None
         self._editing_node_target=None;self._editing_take_target=None
         for kind,browser in ((VIDEO,self.video_browser),(AUDIO,self.audio_browser)):
-            folder=c.get(f'{kind}_root')
-            if folder and Path(folder).is_dir():browser.navigate(folder,update_catalog=False)
-        self.refresh_scene_tree();self.update_title();self.notice(f'Catalogo aperto: {Path(p).name}')
-        self.queue_save_session()
+            folder=catalog.get(f'{kind}_root')
+            browser.navigate(folder if folder and Path(folder).is_dir() else Path.home(),update_catalog=False)
+        if filepath:self._remember_saved(filepath)
+        self.refresh_scene_tree();self.update_title()
+        self.save_session();self.schedule_sync()
+
+    def new_project(self):
+        name=simpledialog.askstring(self.tr('New project'),self.tr('Project name (optional):'),parent=self.root)
+        if name is None:return
+        if not self._persist_current():return
+        c=core.new_catalog()
+        c['name']=name.strip() or ('Project '+datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+        ident=session.new_draft_id()
+        try:core.save_catalog(c,session.draft_path(self._session_dir,ident))
+        except (OSError,ValueError) as exc:
+            messagebox.showerror(self.tr('Project recovery save failed'),str(exc),parent=self.root);return
+        self._activate_catalog(c,draft_id=ident)
+        self.notice('Nuovo catalogo creato.')
+
+    def rename_project(self):
+        name=simpledialog.askstring(self.tr('Rename project…'),self.tr('Project name:'),initialvalue=core.catalog_name(self.catalog,self.filepath),parent=self.root)
+        if name and name.strip():
+            self.snapshot();self.catalog['name']=name.strip();self.changed()
+
+    def ask_save_unsaved(self,on_close=False):
+        # Never discard a recovery draft on a project switch or close.
+        return self._persist_current()
+
+    def _open_catalog_path(self,path,draft_id=None):
+        if not self._persist_current():return
+        try:c=core.load_catalog(path)
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            messagebox.showerror('Apertura non riuscita',str(exc),parent=self.root);return
+        self._activate_catalog(c,None if draft_id else str(Path(path).resolve()),draft_id)
+        self.notice(f'Catalogo aperto: {core.catalog_name(c,path if not draft_id else None)}')
+
+    def open_project(self):
+        p=filedialog.askopenfilename(parent=self.root,title='Apri catalogo',filetypes=[('Catalogo SceneSlate','*.json'),('Tutti i file','*.*')])
+        if p:self._open_catalog_path(p)
+
+    def open_recent_projects(self):
+        if not self._persist_current():return
+        win=tk.Toplevel(self.root);win.title(self.tr('Recent projects…'));win.transient(self.root);win.grab_set()
+        pane=ttk.Frame(win,padding=12);pane.pack(fill='both',expand=True)
+        ttk.Label(pane,text=self.tr('Recovery drafts are stored locally until saved by name.'),wraplength=680).pack(anchor='w')
+        choices=tk.Listbox(pane,exportselection=False,height=15)
+        choices.pack(fill='both',expand=True,pady=8)
+        entries=[]
+        for stamp,ident,path in session.available_drafts(self._session_dir):
+            try:name=core.catalog_name(core.load_catalog(path))
+            except (OSError,ValueError,KeyError,TypeError):name=path.name
+            entries.append((path,ident))
+            choices.insert('end',f"[{self.tr('Recovery draft')}] {name}  |  {datetime.fromtimestamp(stamp):%Y-%m-%d %H:%M:%S}")
+        for path in self._recent_paths:
+            try:name=core.catalog_name(core.load_catalog(path),path)
+            except (OSError,ValueError,KeyError,TypeError):name=Path(path).name
+            entries.append((path,None));choices.insert('end',f"[{self.tr('Saved project')}] {name}  |  {path}")
+        def open_selected(event=None):
+            sel=choices.curselection()
+            if sel:
+                path,ident=entries[sel[0]];win.destroy();self._open_catalog_path(path,ident)
+        choices.bind('<Double-Button-1>',open_selected)
+        ttk.Button(pane,text=self.tr('Apri…'),command=open_selected).pack(side='left')
+        ttk.Button(pane,text=self.tr('Close'),command=win.destroy).pack(side='right')
+        center_window(win,self.root,760,420)
 
     def save(self):
-        self.commit_notes()
         if not self.filepath:return self.save_as()
-        try:core.save_catalog(self.catalog,self.filepath)
-        except (OSError,ValueError) as exc:
-            messagebox.showerror('Salvataggio non riuscito',str(exc),parent=self.root);return False
-        self.changed_unsaved=False;self.update_title();self.notice('Catalogo salvato.');return True
+        if not self._persist_current():return False
+        self.notice('Catalogo salvato.');return True
 
     def save_as(self):
         self.commit_notes()
-        p=filedialog.asksaveasfilename(parent=self.root,title='Salva catalogo',defaultextension='.json',initialfile='my_catalog.sceneslate.json',filetypes=[('Catalogo JSON','*.json')])
+        p=filedialog.asksaveasfilename(parent=self.root,title='Salva catalogo',defaultextension='.json',
+            initialfile=core.safe_component(core.catalog_name(self.catalog,self.filepath))+'.sceneslate.json',
+            filetypes=[('Catalogo JSON','*.json')])
         if not p:return False
-        self.filepath=p
-        result=self.save()
-        if result:
-            self._remove_draft()
-            self.queue_save_session()
-        return result
+        c=copy.deepcopy(self.catalog);c['name']=core.catalog_name(c,p)
+        try:core.save_catalog(c,p)
+        except (OSError,ValueError) as exc:
+            messagebox.showerror('Salvataggio non riuscito',str(exc),parent=self.root);return False
+        self.catalog=c;self.filepath=str(Path(p).resolve());self.changed_unsaved=False
+        self._remember_saved(self.filepath);self._remove_draft()
+        self.update_title();self.save_session();self.notice('Catalogo salvato.');return True
 
     def schedule_sync(self, retry=False, selected=None):
         """Only enqueue immutable paths; all catalog/Tk mutations remain on UI thread."""
@@ -2216,6 +2288,7 @@ class SceneSlateApp:
         fps_var=tk.StringVar(value=str(self.catalog['settings'].get('timeline_fps',25)))
         ttk.Combobox(pane,textvariable=fps_var,state='readonly',width=12,
              values=['23.976','24','25','29.97','30','50','59.94','60']).pack(anchor='w')
+        ttk.Label(pane,text=f"{self.tr('Lua command budget:')} {self.lua_budget:,} B").pack(anchor='w')
         selected=[]
         def accept():
             if not any(v.get() for v in vars.values()):
@@ -2268,13 +2341,11 @@ class SceneSlateApp:
         current=self.selected_ids()[0]
         if current in scene_numbers:box.selection_set(scene_numbers.index(current))
         else:box.selection_set(0,'end')
-        ttk.Label(pane,text=self.tr('Exact name of the destination Resolve project:')).pack(anchor='w',pady=(4,0))
+        ttk.Label(pane,text=self.tr('Destination Resolve project (optional; blank = active project):')).pack(anchor='w',pady=(4,0))
         project_name=tk.StringVar(value='')
         ttk.Entry(pane,textvariable=project_name).pack(fill='x',pady=(3,8))
         selected=[]
         def accept():
-            if not project_name.get().strip():
-                messagebox.showerror(self.tr('Export failed'),self.tr('Resolve project name is required.'),parent=dialog);return
             indices=box.curselection()
             if not indices:
                 messagebox.showerror(self.tr('Export failed'),self.tr('Select at least one scene.'),parent=dialog);return
@@ -2290,6 +2361,8 @@ class SceneSlateApp:
         if not dest:return
         # Probe media in a worker; no Tk access from that worker.
         catalog=copy.deepcopy(self.catalog);language=self.language;expected_project=project_name.get().strip()
+        catalog['name']=core.catalog_name(catalog,self.filepath)
+        budget=self.lua_budget
         queue=Queue()
         progress=tk.Toplevel(self.root);progress.title(self.tr('Exporting Resolve library…'))
         progress.transient(self.root);progress.grab_set()
@@ -2297,7 +2370,7 @@ class SceneSlateApp:
         ttk.Label(progress,text=self.tr('Inspecting original media with FFprobe…'),padding=16).pack()
         bar=ttk.Progressbar(progress,mode='indeterminate',length=280);bar.pack(padx=16,pady=12);bar.start(12)
         def work():
-            try:queue.put((True,library.export_library(catalog,dest,selected,language,project_name=expected_project)))
+            try:queue.put((True,library.export_library(catalog,dest,selected,language,project_name=expected_project,transfer_budget=budget)))
             except Exception as exc:queue.put((False,str(exc)))
         def check():
             try:ok,result=queue.get_nowait()
@@ -2310,6 +2383,53 @@ class SceneSlateApp:
             self.open_resolve_commands(path)
         threading.Thread(target=work,daemon=True).start()
         progress.after(100,check)
+
+    def calibrate_lua(self):
+        from scene_resolve_capacity import CapacitySearch,make_probe
+        search=CapacitySearch()
+        win=tk.Toplevel(self.root);win.title(self.tr('Lua console capacity…'));win.transient(self.root)
+        pane=ttk.Frame(win,padding=14);pane.pack(fill='both',expand=True)
+        ttk.Label(pane,text=self.tr('Open F6 in Resolve, select Lua. Copy each test, paste and run. Tests do not access the project. Paste the result line here.'),wraplength=640).pack(anchor='w')
+        status=tk.StringVar()
+        ttk.Label(pane,textvariable=status,wraplength=640).pack(anchor='w',pady=8)
+        result=tk.StringVar()
+        ttk.Entry(pane,textvariable=result,width=85).pack(fill='x',pady=5)
+        probe=None
+        def refresh():
+            nonlocal probe
+            result.set('')
+            if search.next_size is None:
+                probe=None
+                status.set(f"{self.tr('Largest verified test:')} {search.low:,} B  |  {self.tr('Lua command budget:')} {self.lua_budget:,} B")
+                copy_btn.configure(state='disabled');ok_btn.configure(state='disabled');fail_btn.configure(state='disabled')
+            else:
+                probe=make_probe(search.next_size)
+                status.set(f"{self.tr('Next test:')} {search.next_size:,} B  |  {self.tr('Largest verified test:')} {search.low:,} B  |  {self.tr('Lua command budget:')} {self.lua_budget:,} B")
+        def copy_probe():
+            if probe:
+                win.clipboard_clear();win.clipboard_append(probe[0]);win.update_idletasks()
+        def accept(ok):
+            if probe is None:return
+            if ok and result.get().strip()!=probe[1]:
+                messagebox.showerror(self.tr('Lua console capacity…'),self.tr('Exact test response required; echoed input is not a success.'),parent=win);return
+            search.record(ok)
+            if search.low>=16384:
+                self.lua_budget=search.budget
+                self.save_session()
+            elif not ok and search.high is not None and search.high<=32768:
+                # The default budget is not validated on this console. Never raise it.
+                self.lua_budget=min(self.lua_budget,16384);self.save_session()
+            refresh()
+        def reset():
+            self.lua_budget=30*1024;self.save_session();win.destroy()
+        ttk.Label(pane,text=self.tr('If no valid result appears, clear the Lua input and mark the test failed. Stop whenever you have a useful verified size. Re-export to use the new budget.'),wraplength=640).pack(anchor='w',pady=8)
+        controls=ttk.Frame(pane);controls.pack(fill='x')
+        copy_btn=ttk.Button(controls,text=self.tr('Copy capacity test'),command=copy_probe);copy_btn.pack(side='left')
+        ok_btn=ttk.Button(controls,text=self.tr('Verify result'),command=lambda:accept(True));ok_btn.pack(side='left',padx=4)
+        fail_btn=ttk.Button(controls,text=self.tr('Test failed'),command=lambda:accept(False));fail_btn.pack(side='left')
+        ttk.Button(pane,text=self.tr('Reset default budget'),command=reset).pack(anchor='w',pady=8)
+        ttk.Button(pane,text=self.tr('Close'),command=win.destroy).pack(anchor='e')
+        refresh();center_window(win,self.root,740,330)
 
     def open_resolve_commands(self,path=None):
         """Show the exported one-line commands without loading a Resolve API."""
@@ -2327,7 +2447,7 @@ class SceneSlateApp:
         win.title(self.tr('Resolve Lua commands'));win.transient(self.root)
         pane=ttk.Frame(win,padding=14);pane.pack(fill='both',expand=True)
         ttk.Label(pane,text=self.tr('Resolve Lua commands'),style='Section.TLabel').pack(anchor='w')
-        ttk.Label(pane,text=f"{self.tr('Destination project:')} {manifest['project_name']}").pack(anchor='w')
+        ttk.Label(pane,text=f"{self.tr('Destination project:')} {manifest['project_name'] or self.tr('Active Resolve project')}").pack(anchor='w')
         ttk.Label(pane,text=str(path),wraplength=620).pack(anchor='w',pady=(0,8))
         ttk.Label(pane,text=self.tr('Import library_mam.xml once. In Resolve press F6, select Lua, paste and press Enter.'),wraplength=620).pack(anchor='w')
         ttk.Label(pane,text=self.tr('Transfer checks the complete payload and all audit rows before writing. Wait for SS_TRANSFER_END; stop on errors.'),wraplength=620).pack(anchor='w',pady=(4,8))
@@ -2370,7 +2490,7 @@ class SceneSlateApp:
                 messagebox.showwarning(self.tr('Resolve Lua commands'),self.tr('Copy and run previous transfer commands in order.'),parent=win);return
             if phase in ('TRANSFER','RUN'):
                 if not messagebox.askyesno(self.tr('Resolve Lua commands'),
-                    self.tr('Authorize transfer in the named test project after internal audit?'),parent=win):return
+                    self.tr('Authorize transfer in the destination project after internal audit?'),parent=win):return
             win.clipboard_clear();win.clipboard_append(commands[n][1]);win.update_idletasks()
             copied.add(n);update()
             detail.set(f"{commands[n][0]['file']}  •  {self.tr('Command copied. Paste into Resolve and press Enter.')}")

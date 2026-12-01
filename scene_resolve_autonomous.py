@@ -5,7 +5,7 @@ import json
 import math
 from scene_resolve_lua import COMMON, APPLY
 
-MAX_TRANSFER_BYTES=30*1024  # conservative budget below the successful 32 KiB probe
+from scene_resolve_capacity import DEFAULT_BUDGET as MAX_TRANSFER_BYTES, valid_budget
 
 def wire(value):
     """Length-prefixed UTF-8 data, never evaluated as Lua code."""
@@ -101,11 +101,19 @@ for _,row in ipairs(rows) do
 end
 assert(#ready==expected_rows,"incomplete audit")
 print("SS_AUDIT_OK|"..token.."|"..#ready)
-local previous=call(mp,"GetCurrentFolder")
-for _,z in ipairs(ready) do
+local root_id=uid(root)
+assert(root_id~="","project root identity unavailable")
+print("SS_PROJECT|"..token.."|"..project_name.."|"..root_id)
+local function same_project()
  local current=call(call(resolve,"GetProjectManager"),"GetCurrentProject")
- assert(current and call(current,"GetName")==project_name,"project changed")
+ return current and call(current,"GetName")==project_name and uid(call(call(current,"GetMediaPool"),"GetRootFolder"))==root_id
+end
+local previous=call(mp,"GetCurrentFolder")
+for index,z in ipairs(ready) do
+ local identity_ok,same=pcall(same_project)
+ if not identity_ok or not same then failure="project changed";break end
  attempted=attempted+1
+ print("SS_PROGRESS|"..token.."|"..index.."|"..expected_rows.."|"..z.row.n)
  local ok,good=pcall(run,z)
  if not ok or not good then
   failure=tostring(ok and "readback failed" or good)
@@ -114,16 +122,22 @@ for _,z in ipairs(ready) do
  end
  completed=completed+1
  if z.row.state~="OK" and z.row.state~="SINGLE" then reviews=reviews+1 end
+ if not ready[index+1] or ready[index+1].row.s~=z.row.s then
+  print("SS_SCENE_DONE|"..token.."|"..z.row.s.."|"..completed)
+ end
 end
-if previous then
+local identity_ok,same=pcall(same_project)
+if not identity_ok or not same then failure=failure or "project changed" end
+if previous and identity_ok and same then
  local restored,ok=pcall(call,mp,"SetCurrentFolder",previous)
  if not restored or ok~=true then failure="current folder restore failed" end
 end
 assert(not failure,failure)
 '''
 
-def transfer_blocks(manifest,max_bytes=MAX_TRANSFER_BYTES):
+def transfer_blocks(manifest,max_bytes=None):
     from scene_resolve_library import console_row,lua_literal,one_line,digest
+    if max_bytes is None:max_bytes=valid_budget(manifest.get('transfer_budget',MAX_TRANSFER_BYTES))
     if max_bytes<1: raise ValueError('Invalid transfer budget')
     rows=[console_row(r) for r in manifest['rows']]
     if not rows: raise ValueError('Empty transfer')
@@ -166,7 +180,7 @@ end
                 ';s.parts[#s.parts+1]=part;s.next=s.next+1;print("SS_DATA_OK|"..s.token.."|'+str(seq)+'") end')
     chunks=[];start=0
     while start<len(payload):
-        lo,hi=start+1,len(payload);best=start
+        lo,hi=start+1,min(len(payload),start+max_bytes);best=start
         while lo<=hi:
             mid=(lo+hi)//2
             if length(data_cmd(len(chunks)+1,payload[start:mid]))<=max_bytes:

@@ -181,8 +181,11 @@ class LibraryTests(unittest.TestCase):
 
 MOCK_LUA=r'''
 local counter=0
+local folder_counter=0
 local function newFolder(name)
-    local f={name=name,folders={__flags=4194304},clips={__flags=4194304}}
+    folder_counter=folder_counter+1
+    local f={name=name,uid="folder-"..folder_counter,folders={__flags=4194304},clips={__flags=4194304}}
+    function f:GetUniqueId() return self.uid end
     function f:GetName() return self.name end
     function f:GetClipList() return self.clips end
     function f:GetSubFolderList() return self.folders end
