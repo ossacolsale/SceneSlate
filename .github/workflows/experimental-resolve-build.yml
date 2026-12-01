@@ -1,4 +1,4 @@
-name: SceneSlate 3.12 experimental.5 validation
+name: SceneSlate 3.12.1 experimental.5 validation
 on:
   push:
     branches: [experiment/3.12.0-resolve-library]
@@ -38,18 +38,18 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Build experimental executable
         shell: pwsh
-        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate-3.12.0-experimental.5 --paths . --icon sceneslate_logo.ico --add-data 'sceneslate_icon.png;.' --add-data 'sceneslate_logo.ico;.' scene_slate.pyw
+        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate-3.12.1-experimental.5 --paths . --icon sceneslate_logo.ico --add-data 'sceneslate_icon.png;.' --add-data 'sceneslate_logo.ico;.' scene_slate.pyw
       - name: Verify executable icon
-        run: python scripts/verify_windows_icon.py dist/SceneSlate-3.12.0-experimental.5.exe sceneslate_logo.ico
+        run: python scripts/verify_windows_icon.py dist/SceneSlate-3.12.1-experimental.5.exe sceneslate_logo.ico
       - name: Package
         shell: pwsh
-        run: Compress-Archive -Path dist/SceneSlate-3.12.0-experimental.5.exe -DestinationPath SceneSlate-3.12.0-experimental.5-windows-x64.zip
+        run: Compress-Archive -Path dist/SceneSlate-3.12.1-experimental.5.exe -DestinationPath SceneSlate-3.12.1-experimental.5-windows-x64.zip
       - name: Preserve Windows ZIP independently of release permissions
         id: windows_artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SceneSlate-3.12.0-experimental.5-windows-x64
-          path: SceneSlate-3.12.0-experimental.5-windows-x64.zip
+          name: SceneSlate-3.12.1-experimental.5-windows-x64
+          path: SceneSlate-3.12.1-experimental.5-windows-x64.zip
           if-no-files-found: error
           retention-days: 30
       - name: Verify new artifact and remove only superseded experimental artifacts
@@ -59,20 +59,19 @@ jobs:
           NEW_ARTIFACT_ID: ${{ steps.windows_artifact.outputs.artifact-id }}
         run: |
           $new = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:NEW_ARTIFACT_ID" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $new.name -ne "SceneSlate-3.12.0-experimental.5-windows-x64" -or $new.expired -or $new.size_in_bytes -le 0 -or $new.workflow_run.id -ne [long]$env:GITHUB_RUN_ID) { throw "New artifact not verified; no cleanup attempted" }
+          if ($LASTEXITCODE -ne 0 -or $new.name -ne "SceneSlate-3.12.1-experimental.5-windows-x64" -or $new.expired -or $new.size_in_bytes -le 0 -or $new.workflow_run.id -ne [long]$env:GITHUB_RUN_ID) { throw "New artifact not verified; no cleanup attempted" }
           $oldArtifacts = @(
-            @{id=15418719980; run=46504537259},
-            @{id=15423702514; run=46512459814}
+            @{id=15501077740; run=46671805521}
           )
           foreach ($item in $oldArtifacts) {
             $list = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($item.run)/artifacts" | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0) { throw "Cannot inspect old artifact" }
             $old = @($list.artifacts | Where-Object { $_.id -eq $item.id })
             if ($old.Count -eq 0) { Write-Host "Already absent: $($item.id)"; continue }
-            if ($old.Count -ne 1 -or $old[0].name -ne "SceneSlate-3.12.0-experimental.4-windows-x64") { throw "Unexpected artifact identity" }
+            if ($old.Count -ne 1 -or $old[0].name -ne "SceneSlate-3.12.0-experimental.5-windows-x64") { throw "Unexpected artifact identity" }
             gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($item.id)"
             if ($LASTEXITCODE -ne 0) { throw "Old artifact deletion failed" }
-            Write-Host "Deleted experimental.4 artifact $($item.id)"
+            Write-Host "Deleted 3.12.0 experimental.5 artifact $($item.id)"
           }
       - name: Attempt unpublished draft release
         shell: pwsh
@@ -80,9 +79,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v3.12.0-experimental.5 --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --draft --prerelease --title "SceneSlate 3.12.0 experimental.5 — NOT PUBLISHED" --notes "Windows laboratory build. Named projects, safe recovery drafts, optional Resolve destination, calibrated Lua command capacity, verified resume. Real Resolve validation pending." SceneSlate-3.12.0-experimental.5-windows-x64.zip
+          gh release create v3.12.1-experimental.5 --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --draft --prerelease --title "SceneSlate 3.12.1 experimental.5 — NOT PUBLISHED" --notes "Windows laboratory build. Configurable recovery draft folder, verified migration and archived source copies. Includes experimental.5 features; real Resolve validation pending." SceneSlate-3.12.1-experimental.5-windows-x64.zip
           if ($LASTEXITCODE -ne 0) { Write-Warning "Draft release rejected. Verified Windows ZIP is available as workflow artifact."; exit 1 }
           $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          $new = @($releases | Where-Object { $_.tag_name -eq "v3.12.0-experimental.5" })
-          if ($new.Count -ne 1 -or -not $new[0].draft -or -not $new[0].prerelease -or $new[0].target_commitish -ne "$env:GITHUB_SHA" -or -not ($new[0].assets | Where-Object { $_.name -eq "SceneSlate-3.12.0-experimental.5-windows-x64.zip" -and $_.size -gt 0 })) { throw "New draft or asset not verified" }
+          $new = @($releases | Where-Object { $_.tag_name -eq "v3.12.1-experimental.5" })
+          if ($new.Count -ne 1 -or -not $new[0].draft -or -not $new[0].prerelease -or $new[0].target_commitish -ne "$env:GITHUB_SHA" -or -not ($new[0].assets | Where-Object { $_.name -eq "SceneSlate-3.12.1-experimental.5-windows-x64.zip" -and $_.size -gt 0 })) { throw "New draft or asset not verified" }
+          $old = gh api "repos/$env:GITHUB_REPOSITORY/releases/464928966" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $old.id -ne 464928966 -or -not $old.draft -or -not $old.prerelease -or $old.tag_name -ne "v3.12.0-experimental.5" -or $old.target_commitish -ne "f414bf2489255e23d27948ac7819f301e5806c7b") { throw "Previous draft identity not verified; retained" }
+          gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/464928966"
+          if ($LASTEXITCODE -ne 0) { throw "Previous draft removal failed" }
