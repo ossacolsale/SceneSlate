@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.0-experimental.5'
+APP_VERSION='3.12.1-experimental.5'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -380,7 +380,7 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     (dest/'LEGGIMI_README.txt').write_text(INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.0 experimental.5
+INSTRUCTIONS="""SceneSlate 3.12.1 experimental.5
 IT — Usa una copia del progetto attivo; nome Resolve facoltativo, se indicato deve corrispondere.
 1. Importa library_mam.xml dal menu contestuale del Media Pool, Import Media from XML. Una sola volta.
 2. In Resolve premi F6 e seleziona Lua. In SceneSlate copia il comando di trasferimento.

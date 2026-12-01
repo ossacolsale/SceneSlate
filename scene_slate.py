@@ -388,6 +388,9 @@ class SceneSlateApp:
         self._session_dir=session.config_dir()
         self._session= session.read_state(self._session_dir)
         self._draft_id=None
+        self._pending_draft_id=None
+        stored=self._session.get('draft_directory')
+        self._draft_directory=stored if isinstance(stored,str) and Path(stored).is_absolute() else None
         self._recent_paths=[p for p in self._session.get('recent_catalogs',[]) if isinstance(p,str)] if isinstance(self._session.get('recent_catalogs',[]),list) else []
         from scene_resolve_capacity import valid_budget, DEFAULT_BUDGET
         self.lua_budget=valid_budget(self._session.get('lua_budget',DEFAULT_BUDGET))
@@ -533,6 +536,7 @@ class SceneSlateApp:
         self.tools_menu.add_separator()
         self.tools_menu.add_command(label='Lua console capacity…',command=self.calibrate_lua)
         self.tools_menu.add_command(label='Rename project…',command=self.rename_project)
+        self.tools_menu.add_command(label='Recovery draft folder…',command=self.choose_draft_directory)
         self.tools_menu.add_separator()
         self.tools_menu.add_command(label='Play selected video (F4)',command=lambda:self.root.after_idle(self.play_selected_video))
         self.tools_menu.add_command(label='Video player…',command=lambda:self.root.after_idle(self.choose_video_player))
@@ -1067,8 +1071,9 @@ class SceneSlateApp:
     def session_data(self):
         selected=self.scene_tree.selection()
         if selected:self.last_tree_selection=selected[0]
-        return {'version':5, 'language':self.language,
-                'last_draft':self._draft_id if not self.filepath else None,
+        return {'version':6, 'language':self.language,
+                'draft_directory':self._draft_directory,
+                'last_draft':(self._draft_id or self._pending_draft_id) if not self.filepath else None,
                 'recent_catalogs':self._recent_paths,
                 'lua_budget':self.lua_budget,
                 'ffmpeg_prompt_suppressed':self._ffmpeg_prompt_suppressed, 'last_catalog':str(self.filepath) if self.filepath else None,
@@ -1097,9 +1102,46 @@ class SceneSlateApp:
         self._recent_paths=[value]+[p for p in self._recent_paths if os.path.normcase(p)!=os.path.normcase(value)]
         self._recent_paths=self._recent_paths[:50]
 
+    def choose_draft_directory(self):
+        win=tk.Toplevel(self.root);win.title(self.tr('Recovery draft folder…'));win.transient(self.root);win.grab_set()
+        pane=ttk.Frame(win,padding=14);pane.pack(fill='both',expand=True)
+        ttk.Label(pane,text=self.tr('Current recovery draft folder:'),style='Section.TLabel').pack(anchor='w')
+        ttk.Label(pane,text=str(session.draft_directory(self._session_dir,self._draft_directory)),wraplength=650).pack(anchor='w',pady=8)
+        ttk.Label(pane,text=self.tr('Choose an existing folder on the desired disk. All current drafts will be copied and verified before the preference changes. Old copies are archived; named catalogs and media stay where they are.'),wraplength=650).pack(anchor='w',pady=8)
+        def apply(custom):
+            if self._change_draft_directory(custom):win.destroy()
+        def choose():
+            path=session.draft_directory(self._session_dir,self._draft_directory)
+            selected=filedialog.askdirectory(parent=win,title=self.tr('Recovery draft folder…'),initialdir=str(path if path.is_dir() else Path.home()),mustexist=True)
+            if selected:apply(str(Path(selected).resolve()))
+        ttk.Button(pane,text=self.tr('Choose folder…'),command=choose,style='Primary.TButton').pack(side='left')
+        ttk.Button(pane,text=self.tr('Restore default folder'),command=lambda:apply(None)).pack(side='left',padx=6)
+        ttk.Button(pane,text=self.tr('Close'),command=win.destroy).pack(side='right')
+        center_window(win,self.root,730,270)
+
+    def _change_draft_directory(self,custom):
+        previous=self._draft_directory
+        if custom==previous:return True
+        if not self._persist_current():return False
+        try:
+            plan=session.copy_drafts(self._session_dir,previous,custom)
+            state=self.session_data()
+            state['draft_directory']=custom
+            session.write_state(state,self._session_dir)
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            messagebox.showerror(self.tr('Draft folder change failed'),str(exc),parent=self.root)
+            return False
+        self._draft_directory=custom
+        warnings=session.archive_migrated_drafts(plan)
+        if warnings:
+            messagebox.showwarning(self.tr('Recovery draft folder…'),self.tr('New folder active. Some original copies were retained:')+'\n'+'\n'.join(warnings),parent=self.root)
+        else:
+            messagebox.showinfo(self.tr('Recovery draft folder…'),self.tr('Recovery draft folder updated.')+'\n'+str(session.draft_directory(self._session_dir,custom)),parent=self.root)
+        return True
+
     def _remove_draft(self):
         if self._draft_id:
-            try:session.draft_path(self._session_dir,self._draft_id).unlink(missing_ok=True)
+            try:session.draft_path(self._session_dir,self._draft_id,self._draft_directory).unlink(missing_ok=True)
             except OSError:pass  # retain recoverable copy on failure
         self._draft_id=None
 
@@ -1113,8 +1155,9 @@ class SceneSlateApp:
                 self._remember_saved(self.filepath)
                 self.changed_unsaved=False
             else:
-                if not self._draft_id:self._draft_id=session.new_draft_id()
-                core.save_catalog(self.catalog,session.draft_path(self._session_dir,self._draft_id))
+                ident=self._draft_id or session.new_draft_id()
+                session.save_draft(self.catalog,self._session_dir,ident,self._draft_directory)
+                self._draft_id=ident;self._pending_draft_id=None
                 self.changed_unsaved=True
             self.update_title()
             session.write_state(self.session_data(),self._session_dir)
@@ -1127,7 +1170,7 @@ class SceneSlateApp:
         """Restore named catalog or active draft; migrate older unnamed autosaves."""
         state=self._session
         self._restoring=True
-        adopted=session.adopt_legacy_drafts(self._session_dir)
+        adopted=session.adopt_legacy_drafts(self._session_dir,self._draft_directory)
         desired=explicit_project or state.get('last_catalog')
         loaded=False
         if desired:
@@ -1143,12 +1186,14 @@ class SceneSlateApp:
             ident=state.get('last_draft') or (adopted[0] if adopted and not desired else None)
             if ident:
                 try:
-                    self.catalog=core.load_catalog(session.draft_path(self._session_dir,ident))
+                    self.catalog=core.load_catalog(session.draft_path(self._session_dir,ident,self._draft_directory))
                     self._draft_id=ident
                     self.filepath=None
                     self.changed_unsaved=True
                     loaded=True
-                except (OSError,ValueError,KeyError,TypeError):pass
+                except (OSError,ValueError,KeyError,TypeError) as exc:
+                    self._pending_draft_id=ident
+                    self.notice(f"{self.tr('Recovery draft unavailable')}: {exc}")
         self.only_empty_var.set(bool(state.get('only_empty',False)))
         self.only_unsynced_var.set(bool(state.get('only_unsynced',False)))
         self.sync_filter=state.get('sync_filter','any')
@@ -1191,11 +1236,14 @@ class SceneSlateApp:
     def changed(self,record=True):
         self.changed_unsaved=True
         self.update_title()
-        if not self.filepath and not self._draft_id:self._draft_id=session.new_draft_id()
-        target=self.filepath or session.draft_path(self._session_dir,self._draft_id)
         try:
-            core.save_catalog(self.catalog,target)
-            if not self.filepath:session.write_state(self.session_data(),self._session_dir)
+            if self.filepath:
+                core.save_catalog(self.catalog,self.filepath)
+            else:
+                ident=self._draft_id or session.new_draft_id()
+                session.save_draft(self.catalog,self._session_dir,ident,self._draft_directory)
+                self._draft_id=ident;self._pending_draft_id=None
+                session.write_state(self.session_data(),self._session_dir)
             if self.filepath:self.changed_unsaved=False
             self.update_title()
         except (OSError,core.CatalogError) as exc:
@@ -2059,7 +2107,7 @@ class SceneSlateApp:
         center_window(win,self.root,460,325)
 
     def _activate_catalog(self,catalog,filepath=None,draft_id=None):
-        self.catalog=catalog;self.filepath=filepath;self._draft_id=draft_id
+        self.catalog=catalog;self.filepath=filepath;self._draft_id=draft_id;self._pending_draft_id=None
         self.catalog['name']=core.catalog_name(catalog,filepath)
         self.undo_stack=[];self.changed_unsaved=not bool(filepath)
         self.last_tree_selection=None;self.last_take_number=None;self.copied_node=None
@@ -2078,7 +2126,7 @@ class SceneSlateApp:
         c=core.new_catalog()
         c['name']=name.strip() or ('Project '+datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
         ident=session.new_draft_id()
-        try:core.save_catalog(c,session.draft_path(self._session_dir,ident))
+        try:session.save_draft(c,self._session_dir,ident,self._draft_directory)
         except (OSError,ValueError) as exc:
             messagebox.showerror(self.tr('Project recovery save failed'),str(exc),parent=self.root);return
         self._activate_catalog(c,draft_id=ident)
@@ -2109,11 +2157,16 @@ class SceneSlateApp:
         if not self._persist_current():return
         win=tk.Toplevel(self.root);win.title(self.tr('Recent projects…'));win.transient(self.root);win.grab_set()
         pane=ttk.Frame(win,padding=12);pane.pack(fill='both',expand=True)
-        ttk.Label(pane,text=self.tr('Recovery drafts are stored locally until saved by name.'),wraplength=680).pack(anchor='w')
+        ttk.Label(pane,text=self.tr('Recovery drafts are stored in the configured folder until saved by name.'),wraplength=680).pack(anchor='w')
+        ttk.Label(pane,text=str(session.draft_directory(self._session_dir,self._draft_directory)),wraplength=680).pack(anchor='w')
         choices=tk.Listbox(pane,exportselection=False,height=15)
         choices.pack(fill='both',expand=True,pady=8)
         entries=[]
-        for stamp,ident,path in session.available_drafts(self._session_dir):
+        try:drafts=session.available_drafts(self._session_dir,self._draft_directory)
+        except OSError as exc:
+            drafts=[]
+            ttk.Label(pane,text=f"{self.tr('Recovery draft unavailable')}: {exc}",wraplength=680).pack(anchor='w')
+        for stamp,ident,path in drafts:
             try:name=core.catalog_name(core.load_catalog(path))
             except (OSError,ValueError,KeyError,TypeError):name=path.name
             entries.append((path,ident))
@@ -2147,7 +2200,7 @@ class SceneSlateApp:
         except (OSError,ValueError) as exc:
             messagebox.showerror('Salvataggio non riuscito',str(exc),parent=self.root);return False
         self.catalog=c;self.filepath=str(Path(p).resolve());self.changed_unsaved=False
-        self._remember_saved(self.filepath);self._remove_draft()
+        self._remember_saved(self.filepath);self._remove_draft();self._pending_draft_id=None
         self.update_title();self.save_session();self.notice('Catalogo salvato.');return True
 
     def schedule_sync(self, retry=False, selected=None):

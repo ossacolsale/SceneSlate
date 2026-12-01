@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.12.1 experimental.5
+- Configurable recovery-draft directory with persistent preference and reset.
+- Copy, rebase relative media paths, verify every draft before preference commit;
+  archive source copies afterwards. Block conflicts and inaccessible folders.
+- Named catalog files and Resolve transfer engine unchanged.
+
 ## 3.12.0 experimental.5
 - Named projects, independent recovery drafts, recent projects, safe switching and save-as.
 - Human-readable export directories and root bins with selected scenes and unique suffix.

@@ -1,10 +1,21 @@
-# SceneSlate 3.12.0 — experimental.5
+# SceneSlate 3.12.1 — experimental.5
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
 SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkinter. Its interface is available in **English and Italian**. A new installation starts in **English**; change the language using the **Language / Lingua** selector in the top toolbar. The preference survives restarts and upgrades, and switching languages does **not** rename files, modify a catalog or reset the scene selection.
 
 Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
+
+## 3.12.1 experimental.5 — Configurable recovery folder
+
+Tools > Recovery draft folder… selects an existing directory (including a RAID
+volume) for recovery drafts. The setting is persisted separately in session.json.
+All current drafts are copied, their relative media paths rebased, and read back
+before changing the preference. Source copies are archived only after the new
+preference is saved. Conflicts or inaccessible drives block the change; no silent
+fallback to another disk. Restore default folder migrates back to the original
+application-config drafts directory. Named catalogs and original media are not
+moved. A RAID mirror is not an independent backup.
 
 ## 3.12.0 experimental.5 — Projects and scalable Resolve exports
 
