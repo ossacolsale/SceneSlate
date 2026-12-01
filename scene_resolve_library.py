@@ -392,6 +392,9 @@ IT — Usa una copia del progetto attivo; nome Resolve facoltativo, se indicato 
 Nessun SIZE separato o copia degli AUDIT. File Transfer_NNN_*.txt autonomi; Lua_NNN_*.txt sono il fallback
 experimental.3, da usare solo seguendo il protocollo precedente (SIZE/AUDIT globale prima di APPLY).
 Originali e media fisici invariati; sync esistente preservata, nessun rollback automatico.
+SS_PROGRESS / SS_SCENE_DONE indicano avanzamento; dopo un errore verifica il progetto,
+poi riesegui lo stesso pacchetto: i ciak già completi vengono verificati in sola lettura
+e saltati (SS_ALREADY_VERIFIED). Non ripetere l'importazione MAM.
 EN — Use a disposable active project; if a destination name is specified it must match. Import library_mam.xml once.
 Open Lua Terminal (F6), copy the transfer command, paste and press Enter.
 For staged transfers run INIT and each DATA in order; wait for SS_INIT_OK / SS_DATA_OK.

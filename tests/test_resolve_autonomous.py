@@ -82,3 +82,39 @@ print("AUTONOMOUS_MOCK_OK")
             self.assertIn('AUTONOMOUS_MOCK_OK',p.stdout)
             self.assertIn('|OK|4|4|4|0',p.stdout)
             self.assertIn('|BLOCKED|0|4|0|0',p.stdout)
+            self.assertIn('|OK|4|4|0|0',p.stdout)
+            self.assertIn('SS_SCENE_DONE|',p.stdout)
+            self.assertIn('SS_ALREADY_VERIFIED|',p.stdout)
+
+    @unittest.skipUnless(shutil.which('lua5.4') or shutil.which('lua'),'Lua mock')
+    def test_active_project_and_duplicate_package(self):
+        dest=self.make_package()
+        m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
+        m['project_name']=''
+        m['transfer_budget']=65536
+        from pathlib import Path
+        for row in m['rows']:
+            for kind in ('video','audio'):
+                if row[kind]:row[kind]['path']='C:/mock/'+Path(row[kind]['path']).name
+        cmds=[b['command'] for b in transfer_blocks(m)]
+        driver='local manifest='+lib.lua_literal(m)+'\nlocal commands='+lib.lua_literal(cmds)+'\n'
+        harness=MOCK_LUA.split('local compiled={}',1)[0]+r'''
+local run=assert(load(commands[1]))
+local duplicate=addFolder(root,manifest.root)
+addFolder(duplicate,"Scene 003")
+run()
+assert(pool.calls==0,"duplicate package wrote")
+table.remove(root.folders)
+project.name="Different active project"
+run()
+assert(pool.calls==5,"active project transfer failed")
+run()
+assert(pool.calls==5,"rerun attached again")
+'''
+        script=dest/'active.lua';script.write_text(driver+harness,encoding='utf-8')
+        p=subprocess.run([shutil.which('lua5.4') or shutil.which('lua'),str(script)],capture_output=True,text=True,timeout=60)
+        self.assertEqual(p.returncode,0,p.stdout+p.stderr)
+        self.assertIn('|BLOCKED|0|4|0|0',p.stdout)
+        self.assertIn('|OK|4|4|4|0',p.stdout)
+        self.assertIn('|OK|4|4|0|0',p.stdout)
+

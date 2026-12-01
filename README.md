@@ -24,10 +24,11 @@ mixed Unicode length/checksum probes; progressively doubles then narrows to
 4 KiB steps, up to 1 MiB. Budget is 95% of the largest verified test (rounded
 down, minimum 16 KiB); defaults to 30 KiB. Re-export after calibration. It
 measures tested commands, not a universal console guarantee.
-Progress and scene-completion lines show which scenes finished. For recovery,
-re-run the same package only after inspecting a partial result; full preflight
-and existing-attachment readback remain mandatory. No automatic rollback or
-durable skip checkpoint yet.
+Progress and scene-completion lines show which scenes finished. After inspecting
+a partial result, re-run the same package: full global preflight remains mandatory,
+and rows whose current metadata, source identity, channels and offset already match
+are read back and skipped. No blind retry or automatic rollback. This uses the
+Media Pool's actual state rather than a separate, potentially stale checkpoint.
 
 ## 3.12.0 experimental.4 — Resolve editing library
 

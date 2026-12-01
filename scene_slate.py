@@ -2502,6 +2502,7 @@ class SceneSlateApp:
         ttk.Button(controls,text=self.tr('Close'),command=win.destroy).pack(side='right')
         extra=ttk.Frame(pane);extra.pack(fill='x',pady=4)
         ttk.Button(extra,text=self.tr('Windows console diagnostic'),command=diagnostic).pack(side='left',padx=5)
+        ttk.Button(extra,text=self.tr('Lua console capacity…'),command=self.calibrate_lua).pack(side='left',padx=5)
         choices.bind('<<ListboxSelect>>',update)
         select(0);center_window(win,self.root,740,520)
 
@@ -2561,15 +2562,17 @@ def main():
     parser.add_argument('--fps',type=float,default=None,help='XML timeline FPS (default from catalog)')
     parser.add_argument('--scenes',help='Comma-separated scene numbers for library export')
     parser.add_argument('--language',choices=('it','en'),default='en',help='Resolve library bin language')
-    parser.add_argument('--resolve-project',help='Exact destination Resolve project name for library export')
+    parser.add_argument('--resolve-project',help='Optional exact Resolve project name (default: active project)')
+    parser.add_argument('--lua-budget',type=int,help='Verified UTF-8 Lua command budget in bytes')
     parser.add_argument('project',nargs='?',help='Catalog to open')
     args=parser.parse_args()
     if args.export:
         if not args.out:parser.error('--export requires --out DIRECTORY')
         c=core.load_catalog(args.export)
+        c['name']=core.catalog_name(c,args.export)
         if args.modes=='library':
             import scene_resolve_library as library
-            path,count,warnings=library.export_library(c,args.out,[int(x) for x in args.scenes.split(',')] if args.scenes else None,args.language,project_name=args.resolve_project)
+            path,count,warnings=library.export_library(c,args.out,[int(x) for x in args.scenes.split(',')] if args.scenes else None,args.language,project_name=args.resolve_project,transfer_budget=args.lua_budget)
             print(path)
         else:
             count,warnings=core.export_all(c,args.out,modes=args.modes.split(','),fps=args.fps)

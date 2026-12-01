@@ -78,6 +78,19 @@ end
 # orchestration after run(), which previously preflighted a subset of rows.
 ENGINE=COMMON+APPLY.split('local ready,fail={},0',1)[0]
 ORCHESTRATION=r'''
+local function already_complete(z)
+ local row,v,a=z.row,z.v,z.a
+ if row.v and row.v.p and not v then return false end
+ if row.a and row.a.p and not a then return false end
+ if v and not meta_ok(v,row.v,row) then return false end
+ if a and not meta_ok(a,row.a,row) then return false end
+ if row.state~="OK" or not v or not a then return true end
+ local vf=assert(fps(v),"source FPS missing")
+ assert(math.abs(vf-num(row.v.r))<.005,"source FPS mismatch")
+ local raw=num(prop(v,"Audio Offset"))
+ return attached(v,row.a) and raw and math.abs((raw/vf-row.o)*1000)<=500/vf+1e-7
+    and num(prop(v,"Audio Ch"))==row.v.ch+row.a.ch
+end
 local ready,targets,labels={}, {}, {}
 local function target_key(row,m)
  local parts={}
@@ -112,13 +125,23 @@ local previous=call(mp,"GetCurrentFolder")
 for index,z in ipairs(ready) do
  local identity_ok,same=pcall(same_project)
  if not identity_ok or not same then failure="project changed";break end
- attempted=attempted+1
  print("SS_PROGRESS|"..token.."|"..index.."|"..expected_rows.."|"..z.row.n)
- local ok,good=pcall(run,z)
- if not ok or not good then
-  failure=tostring(ok and "readback failed" or good)
+ local read_ok,done=pcall(already_complete,z)
+ if not read_ok then
+  failure=tostring(done)
   print("SS_ERROR|"..token.."|"..z.row.n.."|"..failure)
   break
+ end
+ if done then
+  print("SS_ALREADY_VERIFIED|"..token.."|"..z.row.n)
+ else
+  attempted=attempted+1
+  local ok,good=pcall(run,z)
+  if not ok or not good then
+   failure=tostring(ok and "readback failed" or good)
+   print("SS_ERROR|"..token.."|"..z.row.n.."|"..failure)
+   break
+  end
  end
  completed=completed+1
  if z.row.state~="OK" and z.row.state~="SINGLE" then reviews=reviews+1 end
