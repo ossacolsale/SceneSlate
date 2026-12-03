@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.12.1
+- Promote the Resolve editing library to a primary action; separate other exports.
+- Default to one scene, explicit multi-scene selection, counts and import warning.
+- Three-step XML/Lua/result guide, remembered folders, restart and optional result verification.
+- 8 MiB default Lua budget, conservative mode and calibration through 16 MiB (15 MiB cap).
+- Includes project recovery and configurable draft folder from experimental builds.
+- Single-scene Resolve validation and synthetic capacity tests passed; full-catalog XML import remains unvalidated.
+
 ## 3.12.1 experimental.5
 - Configurable recovery-draft directory with persistent preference and reset.
 - Copy, rebase relative media paths, verify every draft before preference commit;

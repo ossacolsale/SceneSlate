@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.1-experimental.5'
+APP_VERSION='3.12.1'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -313,7 +313,7 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     # overwrite an existing project bin; repeated execution of one package is audited.
     from uuid import uuid4
     stamp=datetime.now().strftime('%Y-%m-%d_%H%M%S')
-    scope=scene_scope(selected,selected==all_numbers)
+    scope=scene_scope(selected,selected==all_numbers and len(selected)>1)
     package_id=uuid4().hex
     root_name=f'{core.safe_component(catalog_name,48)}_Resolve_{scope}_{stamp}_{package_id[:10]}'
     dest=Path(directory)/root_name
@@ -374,15 +374,17 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
         f'SceneSlate project: {catalog_name}',f'Resolve project: {project_name or "ACTIVE"}',f'Scenes: {selected}',f'Command budget: {transfer_budget} bytes',f'Commands: {len(command_index)}; longest: {max(i["bytes"] for i in command_index)} UTF-8 bytes',
         '', 'EXPORT ERRORS:',*issues,'','METADATA OMISSIONS (not export failures):',*dict.fromkeys(omissions),
         '', 'Autonomous transfer: global preflight and checked payload before any writes. Legacy Lua files retained.',
-        'Real Resolve Free 21.2: experimental.3 validated on 11 takes; 32 KiB payload and persistent functions tested. New autonomous workflow pending real validation.',
+        'Resolve Free 21.2: autonomous single-scene transfer validated by user; synthetic Lua input probes up to 16 MiB passed on that installation. Large XML import may be slow. Full-catalog integration validation remains incomplete.',
         'No physical media copied; catalog unchanged.']
     (dest/'export_report.txt').write_text('\n'.join(report)+'\n',encoding='utf-8')
     (dest/'LEGGIMI_README.txt').write_text(INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.1 experimental.5
+INSTRUCTIONS="""SceneSlate 3.12.1
 IT — Usa una copia del progetto attivo; nome Resolve facoltativo, se indicato deve corrispondere.
-1. Importa library_mam.xml dal menu contestuale del Media Pool, Import Media from XML. Una sola volta.
+1. In SceneSlate usa Esporta in DaVinci Resolve. Consigliato: una scena per volta.
+   Nel progetto Resolve desiderato importa library_mam.xml dal Media Pool, Import Media from XML.
+   Una sola volta; attendi che il bin corrispondente sia visibile prima dei comandi Lua.
 2. In Resolve premi F6 e seleziona Lua. In SceneSlate copia il comando di trasferimento.
 3. Incolla e premi Invio. Se ci sono più comandi, esegui INIT e DATA in ordine, attendendo SS_INIT_OK / SS_DATA_OK.
    RUN (oppure TRANSFER unico) autorizza scritture soltanto dopo controllo integrità e AUDIT globale.

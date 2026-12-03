@@ -1,13 +1,15 @@
 """Read-only, user-assisted calibration of the actual F6 Lua input path."""
 from uuid import uuid4
 
-DEFAULT_BUDGET=30*1024
+SAFE_BUDGET=30*1024
+DEFAULT_BUDGET=8*1024*1024
 MIN_BUDGET=16*1024
-MAX_PROBE=1024*1024
+MAX_PROBE=16*1024*1024
+MAX_BUDGET=15*1024*1024
 STEP=4*1024
 
 def valid_budget(value):
-    return value if type(value) is int and MIN_BUDGET<=value<=MAX_PROBE else DEFAULT_BUDGET
+    return value if type(value) is int and MIN_BUDGET<=value<=MAX_BUDGET else DEFAULT_BUDGET
 
 def make_probe(size,nonce=None):
     """Exact UTF-8 command size, mixed Unicode data, computed checksum reply.
@@ -35,7 +37,7 @@ class CapacitySearch:
         self.next_size=32*1024
     @property
     def budget(self):
-        return max(MIN_BUDGET,int(self.low*.95)//1024*1024) if self.low else DEFAULT_BUDGET
+        return min(MAX_BUDGET,max(MIN_BUDGET,int(self.low*.95)//1024*1024)) if self.low else SAFE_BUDGET
     def record(self,ok):
         if self.next_size is None:raise ValueError('Calibration finished')
         size=self.next_size

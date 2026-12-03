@@ -236,7 +236,7 @@ def load_transfer(path):
     from scene_resolve_library import APP_VERSION,digest
     path=Path(path)
     manifest=json.loads((path/'manifest.json').read_text(encoding='utf-8'))
-    if manifest.get('version')!=APP_VERSION: raise ValueError('Re-export with the current experimental version.')
+    if manifest.get('version') not in (APP_VERSION,'3.12.1-experimental.5'): raise ValueError('Re-export with the current SceneSlate version.')
     index=json.loads((path/'transfer_index.json').read_text(encoding='utf-8'))
     expected=transfer_blocks(manifest)
     if index['manifest']!=digest(manifest) or len(index['commands'])!=len(expected):

@@ -1,4 +1,4 @@
-# SceneSlate 3.12.1 — experimental.5
+# SceneSlate 3.12.1
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
@@ -6,7 +6,33 @@ SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkint
 
 Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
 
-## 3.12.1 experimental.5 — Configurable recovery folder
+## Editing in DaVinci Resolve — recommended workflow
+
+Use the prominent **Export to DaVinci Resolve…** button. Select one scene
+(recommended), several, or the entire catalog explicitly; empty scenes are
+excluded. The dialog previews takes and review counts, destination project
+(active by default), folder, and advanced Lua size. The generated folder and
+bin identify project and scenes. **Other exports…** is reserved for CSV and
+review timelines.
+
+The transfer guide has three steps: import the MAM XML once (open its folder
+or copy its path); confirm the bin is visible; copy and execute the Lua command
+in F6. For staged transfers confirm each acknowledgement; check the final
+SS_TRANSFER_END status, optionally validate its token/counts and save the log.
+Resume opens a previous package; do not reimport XML. Repeated commands audit
+and read back completed takes rather than blindly resyncing them.
+
+Resolve Free 21.2 single-scene autonomous transfer was validated by the user.
+Synthetic mixed-content Lua tests succeeded up to 16 MiB on the user's Windows
+installation; this is not a universal console guarantee. New default 8 MiB,
+configurable conservative 30 KiB or up to 15 MiB, prior calibrated settings
+retained. Larger transfers still split. Large XML import can take a long time;
+full-catalog integration validation is incomplete. Prefer scene-by-scene
+import. Save the Resolve project before transferring; no automatic rollback.
+Do not import the same XML twice. Separate new exports of the same scenes
+create separate libraries, not automatic replacements.
+
+## Recovery folder
 
 Tools > Recovery draft folder… selects an existing directory (including a RAID
 volume) for recovery drafts. The setting is persisted separately in session.json.
@@ -32,8 +58,7 @@ The Resolve destination name is optional (blank = active project); Lua checks
 the unique package and root identity before writes. Do not import twice.
 Tools > Lua console capacity calibrates the actual F6 input with read-only
 mixed Unicode length/checksum probes; progressively doubles then narrows to
-4 KiB steps, up to 1 MiB. Budget is 95% of the largest verified test (rounded
-down, minimum 16 KiB); defaults to 30 KiB. Re-export after calibration. It
+4 KiB steps, up to 16 MiB. Budget is 95% of the largest verified test (rounded down, minimum 16 KiB, capped at 15 MiB); defaults to 8 MiB. Re-export after calibration. It
 measures tested commands, not a universal console guarantee.
 Progress and scene-completion lines show which scenes finished. After inspecting
 a partial result, re-run the same package: full global preflight remains mandatory,

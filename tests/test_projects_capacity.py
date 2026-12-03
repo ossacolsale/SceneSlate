@@ -47,7 +47,7 @@ class ProjectsAndCapacity(unittest.TestCase):
         self.assertEqual(s.low,MAX_PROBE)
 
     def test_probe_size_and_response(self):
-        for size in (16384,32768,65536,MAX_PROBE):
+        for size in (16384,32768,65536,1024*1024):
             cmd,expected=make_probe(size,'a'*32)
             self.assertEqual(len(cmd.encode('utf-8')),size)
             self.assertNotIn('\n',cmd)
