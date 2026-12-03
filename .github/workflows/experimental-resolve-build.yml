@@ -1,11 +1,11 @@
-name: Release SceneSlate 3.12.1
+name: Release SceneSlate 3.12.2
 on:
   push:
     branches: [experiment/3.12.0-resolve-library]
     paths: [.github/workflows/experimental-resolve-build.yml]
 permissions: {}
 concurrency:
-  group: sceneslate-stable-3-12-1
+  group: sceneslate-stable-3-12-2
   cancel-in-progress: false
 jobs:
   build:
@@ -35,31 +35,31 @@ jobs:
       - name: Build Windows executable
         if: runner.os == 'Windows'
         shell: pwsh
-        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate-v3.12.1 --paths . --icon sceneslate_logo.ico --add-data 'sceneslate_icon.png;.' --add-data 'sceneslate_logo.ico;.' scene_slate.pyw
+        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate-v3.12.2 --paths . --icon sceneslate_logo.ico --add-data 'sceneslate_icon.png;.' --add-data 'sceneslate_logo.ico;.' scene_slate.pyw
       - name: Verify Windows icon
         if: runner.os == 'Windows'
-        run: python scripts/verify_windows_icon.py dist/SceneSlate-v3.12.1.exe sceneslate_logo.ico
+        run: python scripts/verify_windows_icon.py dist/SceneSlate-v3.12.2.exe sceneslate_logo.ico
       - name: Package Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path dist/SceneSlate-v3.12.1.exe -DestinationPath SceneSlate-v3.12.1-windows-x64.zip
+        run: Compress-Archive -Path dist/SceneSlate-v3.12.2.exe -DestinationPath SceneSlate-v3.12.2-windows-x64.zip
       - name: Build Linux executable
         if: runner.os == 'Linux'
         run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate --paths . --add-data 'sceneslate_icon.png:.' --add-data 'sceneslate_logo.ico:.' scene_slate.py
       - name: Package Linux
         if: runner.os == 'Linux'
-        run: tar -czf SceneSlate-v3.12.1-linux-x64.tar.gz -C dist SceneSlate
+        run: tar -czf SceneSlate-v3.12.2-linux-x64.tar.gz -C dist SceneSlate
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
-          name: SceneSlate-v3.12.1-windows-x64
-          path: SceneSlate-v3.12.1-windows-x64.zip
+          name: SceneSlate-v3.12.2-windows-x64
+          path: SceneSlate-v3.12.2-windows-x64.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
-          name: SceneSlate-v3.12.1-linux-x64
-          path: SceneSlate-v3.12.1-linux-x64.tar.gz
+          name: SceneSlate-v3.12.2-linux-x64
+          path: SceneSlate-v3.12.2-linux-x64.tar.gz
           if-no-files-found: error
   publish:
     needs: build
@@ -70,7 +70,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: SceneSlate-v3.12.1-*
+          pattern: SceneSlate-v3.12.2-*
           merge-multiple: true
       - name: Check packages and prepare verified draft
         shell: bash
@@ -78,33 +78,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          win=SceneSlate-v3.12.1-windows-x64.zip
-          linux=SceneSlate-v3.12.1-linux-x64.tar.gz
+          win=SceneSlate-v3.12.2-windows-x64.zip
+          linux=SceneSlate-v3.12.2-linux-x64.tar.gz
           test -s "$win" && test -s "$linux"
           unzip -tq "$win"
           tar -tzf "$linux"
           sha256sum "$win" "$linux" > SHA256SUMS.txt
           cat > release-notes.md <<'EOF'
-          ## Editing workflow
-          - Dedicated DaVinci Resolve export action; other exports separated.
-          - One scene by default, explicit multi-scene or catalog selection, counts and import warnings.
-          - Guided XML import, Lua transfer, and final result verification; reopen a package without reimporting.
-          - Default 8 MiB Lua budget, conservative 30 KiB option, calibration through 16 MiB and 15 MiB maximum budget.
-          - Named projects, recent catalogs, separate persistent recovery drafts and configurable draft folder.
-          - Windows and Linux automated validation; original media are not changed.
-          
-          Resolve Free 21.2: single-scene autonomous transfer validated on a real Windows installation; synthetic Lua tests passed through 16 MiB on that installation. Large XML imports can be slow; full-catalog integration testing is incomplete. Prefer scene-by-scene import and save the Resolve project first. New exports create new bins, not replacements. No automatic rollback.
+          ## Direct Lua import and unified export
+          - Restored a single Export action in the top toolbar: SceneSlate reports and review timelines, direct Resolve Lua, resume an existing package, or XML compatibility.
+          - Direct Lua creates bins, imports independent media occurrences in batches, audits identities, synchronizes, verifies metadata and originals. No MAM XML import required.
+          - Existing complete packages are revalidated and reused; incomplete native imports block reuse and need inspection.
+          - Scene-by-scene recommended; multiple scenes and full catalog remain explicit choices. Original media are not modified; no automatic rollback.
+          - All 11 takes in the real Windows Resolve Free 21.2 native pilot passed synchronization and metadata checks, with three audio channels per take and 22 originals unchanged. Native import 7 s, total 23 s, zero reviews. Full-catalog native performance is not yet measured.
+          - Retains recovery drafts, configurable draft folder and prior Lua calibration.
+          - Windows and Linux automated validation; XML compatibility remains available for installations where direct import is unsuitable.
           EOF
-          gh release create v3.12.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SceneSlate 3.12.1" --notes-file release-notes.md "$win" "$linux" SHA256SUMS.txt
+          gh release create v3.12.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SceneSlate 3.12.2" --notes-file release-notes.md "$win" "$linux" SHA256SUMS.txt
           gh api "repos/$GITHUB_REPOSITORY/releases" > releases.json
           python - <<'PY'
           import json,os
           from pathlib import Path
           releases=json.load(open('releases.json'))
-          r=[x for x in releases if x['tag_name']=='v3.12.1']
+          r=[x for x in releases if x['tag_name']=='v3.12.2']
           assert len(r)==1 and r[0]['draft'] and not r[0]['prerelease'] and r[0]['target_commitish']==os.environ['GITHUB_SHA']
           assets={x['name']:x['size'] for x in r[0]['assets'] if x['state']=='uploaded'}
-          for name in ('SceneSlate-v3.12.1-windows-x64.zip','SceneSlate-v3.12.1-linux-x64.tar.gz','SHA256SUMS.txt'):
+          for name in ('SceneSlate-v3.12.2-windows-x64.zip','SceneSlate-v3.12.2-linux-x64.tar.gz','SHA256SUMS.txt'):
               assert assets.get(name)==Path(name).stat().st_size>0
           PY
       - name: Fast-forward main and publish verified stable release
@@ -114,37 +113,17 @@ jobs:
         run: |
           set -euo pipefail
           main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          test "$main" = "1ad047c1ade3a7003e4f80bedd9f4d2ca8bb60b2"
+          test "$main" = "0bbd2c1fae419ca10c789de6150ea0093105b0c0"
           relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$GITHUB_SHA" --jq .status)
           test "$relation" = ahead
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false >/dev/null
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release edit v3.12.1 --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v3.12.1" > published.json
+          gh release edit v3.12.2 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v3.12.2" > published.json
           python - <<'PY'
           import json,os
           r=json.load(open('published.json'))
-          assert not r['draft'] and not r['prerelease'] and r['tag_name']=='v3.12.1'
+          assert not r['draft'] and not r['prerelease'] and r['tag_name']=='v3.12.2'
           assert r['target_commitish']==os.environ['GITHUB_SHA']
-          assert {'SceneSlate-v3.12.1-windows-x64.zip','SceneSlate-v3.12.1-linux-x64.tar.gz','SHA256SUMS.txt'} <= {a['name'] for a in r['assets'] if a['state']=='uploaded' and a['size']>0}
+          assert {'SceneSlate-v3.12.2-windows-x64.zip','SceneSlate-v3.12.2-linux-x64.tar.gz','SHA256SUMS.txt'} <= {a['name'] for a in r['assets'] if a['state']=='uploaded' and a['size']>0}
           PY
-      - name: Remove superseded experimental draft and artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases/465208658" > old.json
-          python - <<'PY'
-          import json
-          r=json.load(open('old.json'))
-          assert r['id']==465208658 and r['draft'] and r['prerelease'] and r['tag_name']=='v3.12.1-experimental.5' and r['target_commitish']=='438cc4e46edab6c1f593df914d449af5a9414291'
-          PY
-          gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/465208658"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46712690661/artifacts" > artifacts.json
-          python - <<'PY'
-          import json
-          a=[x for x in json.load(open('artifacts.json'))['artifacts'] if x['id']==15523647404]
-          assert len(a)==1 and a[0]['name']=='SceneSlate-3.12.1-experimental.5-windows-x64'
-          PY
-          gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/15523647404"
