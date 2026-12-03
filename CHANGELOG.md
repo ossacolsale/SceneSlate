@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.12.2
+- Unified Export action in the top toolbar: SceneSlate reports/review timelines,
+  native Resolve Lua, resume package, and explicit XML compatibility.
+- Native batch creation of independent original and editing occurrences, global
+  ID/path/timecode checks, proven synchronization engine, original readback.
+- Existing complete native package is revalidated and reused, not reimported;
+  incomplete import blocks reuse. No automatic rollback.
+- Real pilot: 44 instances imported in 7 s, 11/11 takes synced in 23 s total,
+  22 originals verified, zero reviews. Full-catalog performance unmeasured.
+
 ## 3.12.1
 - Promote the Resolve editing library to a primary action; separate other exports.
 - Default to one scene, explicit multi-scene selection, counts and import warning.

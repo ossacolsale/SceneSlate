@@ -516,6 +516,7 @@ EN_TO_IT.update({
 
 EN_TO_IT.update({
   "Choose export type": "Scegli il tipo di esportazione",
+  "Transfer budget too small for engine; increase the Lua budget or use XML compatibility": "Limite Lua insufficiente per il motore: aumenta il limite oppure usa la compatibilità XML.",
   "SceneSlate reports and review timelines": "SceneSlate — rapporti e timeline di revisione",
   "CSV catalog, metadata and XML timelines for reviewing individual takes, shots or scenes. No editing library.": "Catalogo CSV, metadati e timeline XML per rivedere ciak, shot o scene. Non crea la libreria di montaggio.",
   "DaVinci Resolve — direct Lua": "DaVinci Resolve — importazione diretta Lua",

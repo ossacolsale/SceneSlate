@@ -1,4 +1,4 @@
-# SceneSlate 3.12.1
+# SceneSlate 3.12.2
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
@@ -6,31 +6,42 @@ SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkint
 
 Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
 
-## Editing in DaVinci Resolve — recommended workflow
+## Exporting and editing in DaVinci Resolve
 
-Use the prominent **Export to DaVinci Resolve…** button. Select one scene
-(recommended), several, or the entire catalog explicitly; empty scenes are
-excluded. The dialog previews takes and review counts, destination project
-(active by default), folder, and advanced Lua size. The generated folder and
-bin identify project and scenes. **Other exports…** is reserved for CSV and
-review timelines.
+The **Export…** action in the top toolbar offers four clearly separated routes:
 
-The transfer guide has three steps: import the MAM XML once (open its folder
-or copy its path); confirm the bin is visible; copy and execute the Lua command
-in F6. For staged transfers confirm each acknowledgement; check the final
-SS_TRANSFER_END status, optionally validate its token/counts and save the log.
-Resume opens a previous package; do not reimport XML. Repeated commands audit
-and read back completed takes rather than blindly resyncing them.
+- **SceneSlate reports and review timelines:** CSV catalog, metadata and XML
+  timelines to review individual takes, shots and scenes. These are not the
+  synchronized editing library.
+- **DaVinci Resolve — direct Lua:** recommended editing workflow. Select one
+  scene (default), several, or the entire catalog, choose output folder and
+  destination project. Confirm the intended Resolve project is open and saved,
+  press F6, select Lua, copy and execute the generated command. No MAM XML.
+  Native batch import creates a new package bin, unique originals and independent
+  editing occurrences. The global audit runs before synchronization and verifies
+  the identities; metadata, audio sync and original-property readback follow.
+- **Resume Resolve export:** reopen the same package rather than importing a
+  duplicate. An existing complete library is audited and reused; completed
+  takes are verified and skipped. Incomplete native imports block reuse and
+  require inspection. No automatic rollback or deletion.
+- **DaVinci Resolve — XML compatibility:** explicit alternative, with the
+  previous MAM-import and Lua workflow. Old 3.12.1 and 3.12.1-experimental.5
+  packages remain readable.
 
-Resolve Free 21.2 single-scene autonomous transfer was validated by the user.
-Synthetic mixed-content Lua tests succeeded up to 16 MiB on the user's Windows
-installation; this is not a universal console guarantee. New default 8 MiB,
-configurable conservative 30 KiB or up to 15 MiB, prior calibrated settings
-retained. Larger transfers still split. Large XML import can take a long time;
-full-catalog integration validation is incomplete. Prefer scene-by-scene
-import. Save the Resolve project before transferring; no automatic rollback.
-Do not import the same XML twice. Separate new exports of the same scenes
-create separate libraries, not automatic replacements.
+The real Resolve Free 21.2 Windows native pilot imported 22 originals and 22
+independent occurrences in seven seconds, completed 11/11 synchronized takes
+and verified all 22 originals in 23 seconds. Four waveform and seven marker
+syncs succeeded, with zero reviews. This validates the pilot, not every
+catalog, codec or platform. The integrated version has automated regression
+tests; full-catalog native import performance remains to be measured.
+
+Synthetic Lua input tests passed through 16 MiB on the same installation.
+Default command budget 8 MiB; conservative 30 KiB and calibrated budgets up
+to 15 MiB remain available. Large packages split into ordered commands.
+Prefer one scene at a time for verification. A fresh export creates a new bin
+rather than replacing an old one; save the project before transferring. If
+PARTIAL or BLOCKED appears, inspect the actual project and report before retry.
+Native preparation can leave bins even when zero sync attempts have occurred.
 
 ## Recovery folder
 

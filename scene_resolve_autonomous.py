@@ -226,7 +226,7 @@ end
            ',"wrong or missing transfer");SceneSlateTransfer=nil;assert(s.next=='+str(len(chunks)+1)+
            ',"incomplete transfer");s.execute(table.concat(s.parts)) end')
     if length(boot)>max_bytes or length(final)>max_bytes:
-        raise ValueError('Transfer budget too small for engine')
+        raise ValueError('Transfer budget too small for engine; increase the Lua budget or use XML compatibility')
     return [block('INIT',boot)]+[block('DATA',data_cmd(i,c)) for i,c in enumerate(chunks,1)]+[block('RUN',final,len(rows))]
 
 def write_transfer(path,manifest):

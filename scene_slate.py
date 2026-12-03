@@ -2350,7 +2350,7 @@ class SceneSlateApp:
         self.commit_notes()
         # Four independent export formats, enabled by default.
         dialog=tk.Toplevel(self.root)
-        dialog.title(self.tr('Other exports…'));dialog.configure(bg=self.panel)
+        dialog.title(self.tr('SceneSlate reports and review timelines'));dialog.configure(bg=self.panel)
         dialog.transient(self.root);dialog.grab_set()
         pane=ttk.Frame(dialog,style='Panel.TFrame',padding=18);pane.pack(fill='both',expand=True)
         modes=[('csv','CSV metadata and reports'),('take','Individual take XML timelines'),
