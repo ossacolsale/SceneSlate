@@ -546,12 +546,9 @@ class SceneSlateApp:
         ttk.Label(actions,text='Lingua:',style='Sub.TLabel').pack(side='right',padx=(12,0))
         language_picker.bind('<<ComboboxSelected>>',self.change_language)
         self.language_picker=language_picker
-        for label,cmd in [('Nuovo',self.new_project),('Apri…',self.open_project),('Recent projects…',self.open_recent_projects),('Salva',self.save),('Salva con nome…',self.save_as),('Other exports…',self.export),('↶ Annulla',self.undo)]:
+        for label,cmd in [('Nuovo',self.new_project),('Apri…',self.open_project),('Recent projects…',self.open_recent_projects),('Salva',self.save),('Salva con nome…',self.save_as),('↶ Annulla',self.undo)]:
             ttk.Button(actions,text=label,command=cmd).pack(side='left',padx=3)
-        export_bar=ttk.Frame(self.root,style='Root.TFrame');export_bar.pack(fill='x',padx=14,pady=(0,8))
-        ttk.Button(export_bar,text='Export to DaVinci Resolve…',command=self.export_resolve_library,style='Primary.TButton').pack(side='left')
-        ttk.Button(export_bar,text='Resume Resolve export…',command=self.open_resolve_commands).pack(side='left',padx=8)
-        ttk.Label(export_bar,text='Editing library • one scene at a time recommended',style='Sub.TLabel').pack(side='left',padx=4)
+        ttk.Button(actions,text='Esporta…',command=self.export,style='Primary.TButton').pack(side='left',padx=5)
         paned=ttk.Panedwindow(self.root,orient='horizontal');paned.pack(fill='both',expand=True,padx=14,pady=(0,10))
         left=ttk.Frame(paned,style='Panel.TFrame',padding=12)
         right=ttk.Panedwindow(paned,orient='vertical')
@@ -2332,6 +2329,25 @@ class SceneSlateApp:
 
     def export(self):
         self.commit_notes()
+        win=tk.Toplevel(self.root);win.title(self.tr('Esporta…'));win.transient(self.root);win.grab_set()
+        pane=ttk.Frame(win,padding=18);pane.pack(fill='both',expand=True)
+        ttk.Label(pane,text=self.tr('Choose export type'),style='Section.TLabel').pack(anchor='w')
+        ttk.Label(pane,text=core.catalog_name(self.catalog,self.filepath)).pack(anchor='w',pady=(0,8))
+        def go(fn):
+            win.destroy();self.root.after_idle(fn)
+        for label,description,fn in (
+            ('SceneSlate reports and review timelines','CSV catalog, metadata and XML timelines for reviewing individual takes, shots or scenes. No editing library.',self.export_reports),
+            ('DaVinci Resolve — direct Lua','Create bins, import media, metadata and synchronize with one command when possible. No XML import.',self.export_resolve_library),
+            ('Resume Resolve export…','Open an existing package and verify or continue the transfer without creating a new export.',self.open_resolve_commands),
+            ('DaVinci Resolve — XML compatibility','Alternative for installations where direct import does not work. Import MAM XML before Lua.',lambda:self.export_resolve_library(import_mode='xml'))):
+            section=ttk.Frame(pane,padding=8);section.pack(fill='x',pady=3)
+            ttk.Button(section,text=self.tr(label),command=lambda fn=fn:go(fn)).pack(fill='x')
+            ttk.Label(section,text=self.tr(description),wraplength=620).pack(anchor='w',pady=(4,0))
+        ttk.Button(pane,text=self.tr('Cancel'),command=win.destroy).pack(anchor='e',pady=8)
+        center_window(win,self.root,690,500)
+
+    def export_reports(self):
+        self.commit_notes()
         # Four independent export formats, enabled by default.
         dialog=tk.Toplevel(self.root)
         dialog.title(self.tr('Other exports…'));dialog.configure(bg=self.panel)
@@ -2373,7 +2389,7 @@ class SceneSlateApp:
             f'Resolve rows: {count}\nWarnings: {len(warnings)}\n'
             'See export_report.txt for skipped/unsynced media.',parent=self.root)
 
-    def export_resolve_library(self):
+    def export_resolve_library(self,import_mode='native'):
         import scene_resolve_library as library
         from scene_resolve_ux import scene_counts, select_scope, budget_text
         from scene_resolve_capacity import DEFAULT_BUDGET, SAFE_BUDGET, MAX_BUDGET
@@ -2387,11 +2403,11 @@ class SceneSlateApp:
         default=active if active in nonempty else nonempty[0]
         name=core.catalog_name(self.catalog,self.filepath)
         dialog=tk.Toplevel(self.root)
-        dialog.title(self.tr('Export to DaVinci Resolve…'));dialog.transient(self.root);dialog.grab_set()
+        dialog.title(self.tr('DaVinci Resolve — direct Lua' if import_mode=='native' else 'DaVinci Resolve — XML compatibility'));dialog.transient(self.root);dialog.grab_set()
         pane=ttk.Frame(dialog,padding=16);pane.pack(fill='both',expand=True)
         ttk.Label(pane,text=self.tr('1. Choose scenes'),style='Section.TLabel').pack(anchor='w')
         ttk.Label(pane,text=f"{self.tr('Project name:')} {name}").pack(anchor='w',pady=(2,6))
-        ttk.Label(pane,text=self.tr('For editing, export one scene at a time. Resolve may take a long time importing a large XML; the Lua transfer begins only afterwards.'),wraplength=710).pack(anchor='w')
+        ttk.Label(pane,text=self.tr('Direct import creates bins and synchronizes using Lua. One scene at a time is recommended for easy verification.' if import_mode=='native' else 'For editing, export one scene at a time. Resolve may take a long time importing a large XML; the Lua transfer begins only afterwards.'),wraplength=710).pack(anchor='w')
         ttk.Label(pane,text=self.tr('A new export creates a new library, not a replacement of an existing bin.'),wraplength=710).pack(anchor='w',pady=(3,0))
         scope=tk.StringVar(value='one')
         single=tk.StringVar(value=str(default))
@@ -2481,7 +2497,7 @@ class SceneSlateApp:
             if not folder.get():return
             if not Path(folder.get()).is_dir():
                 messagebox.showerror(self.tr('Export failed'),self.tr('Choose an existing export folder.'),parent=dialog);return
-            if len(selected)>1 and not messagebox.askyesno(self.tr('Export to DaVinci Resolve…'),self.tr('Several scenes in one XML can take a long time to import. Continue with this selection?'),parent=dialog):return
+            if len(selected)>1 and not messagebox.askyesno(self.tr('Export to DaVinci Resolve…'),self.tr('Several scenes may take time to import and synchronize. Continue with this selection?' if import_mode=='native' else 'Several scenes in one XML can take a long time to import. Continue with this selection?'),parent=dialog):return
             result.append((selected,expected,folder.get(),int(budget.get())))
             dialog.destroy()
         create=ttk.Button(footer,text=self.tr('Create Resolve package'),command=accept,style='Primary.TButton');create.pack(side='right',padx=5)
@@ -2502,7 +2518,7 @@ class SceneSlateApp:
         ttk.Label(progress,text=self.tr('Inspecting original media with FFprobe…'),padding=5).pack()
         bar=ttk.Progressbar(progress,mode='indeterminate',length=320);bar.pack(padx=16,pady=12);bar.start(12)
         def work():
-            try:queue.put((True,library.export_library(catalog,dest,selected,language,project_name=expected_project,transfer_budget=budget)))
+            try:queue.put((True,library.export_library(catalog,dest,selected,language,project_name=expected_project,transfer_budget=budget,import_mode=import_mode)))
             except Exception as exc:queue.put((False,str(exc)))
         def check():
             try:ok,value=queue.get_nowait()
@@ -2580,7 +2596,8 @@ class SceneSlateApp:
             from scene_resolve_autonomous import load_transfer
             manifest,commands=load_transfer(path)
             xml=path/'library_mam.xml'
-            if not xml.is_file():raise ValueError('Missing library_mam.xml')
+            native=manifest.get('import_mode')=='native'
+            if not native and not xml.is_file():raise ValueError('Missing library_mam.xml')
         except (OSError,ValueError,TypeError,KeyError) as exc:
             messagebox.showerror(self.tr('Export failed'),str(exc),parent=self.root);return
         self._session['last_resolve_package']=str(path);self.save_session()
@@ -2599,20 +2616,20 @@ class SceneSlateApp:
                 elif sys.platform=='darwin':subprocess.Popen(['open',str(value)])
                 else:subprocess.Popen(['xdg-open',str(value)])
             except OSError as exc:messagebox.showerror(self.tr('Export failed'),str(exc),parent=win)
-        first=ttk.LabelFrame(pane,text=self.tr('1. Import the XML — once'),padding=10);first.pack(fill='x',pady=5)
-        ttk.Label(first,text=self.tr('Open the intended project in Resolve. In the Media Pool, use Import Media from XML and choose the file below. Wait until the import finishes and the new bin appears.'),wraplength=710).pack(anchor='w')
-        ttk.Label(first,text=f"{path.name}/library_mam.xml",wraplength=710).pack(anchor='w',pady=3)
+        first=ttk.LabelFrame(pane,text=self.tr('1. Open the intended Resolve project' if native else '1. Import the XML — once'),padding=10);first.pack(fill='x',pady=5)
+        ttk.Label(first,text=self.tr('Save the intended Resolve project. Do not import XML or media manually; the Lua command creates the library and imports the files.' if native else 'Open the intended project in Resolve. In the Media Pool, use Import Media from XML and choose the file below. Wait until the import finishes and the new bin appears.'),wraplength=710).pack(anchor='w')
+        ttk.Label(first,text=path.name if native else f"{path.name}/library_mam.xml",wraplength=710).pack(anchor='w',pady=3)
         filebar=ttk.Frame(first);filebar.pack(fill='x')
         ttk.Button(filebar,text=self.tr('Open package folder'),command=lambda:open_path(path)).pack(side='left')
-        ttk.Button(filebar,text=self.tr('Copy XML path'),command=lambda:copy_text(str(xml.resolve()))).pack(side='left',padx=5)
+        if not native:ttk.Button(filebar,text=self.tr('Copy XML path'),command=lambda:copy_text(str(xml.resolve()))).pack(side='left',padx=5)
         ttk.Button(filebar,text=self.tr('Export report'),command=lambda:open_path(path/'export_report.txt')).pack(side='left')
         if warning_count:ttk.Label(first,text=f"{self.tr('Diagnostics:')} {warning_count} • {self.tr('Read the export report before continuing.')}").pack(anchor='w')
         imported=tk.BooleanVar(value=False)
-        ttk.Checkbutton(first,text=self.tr('XML imported and matching bin visible (or already imported earlier)'),variable=imported).pack(anchor='w',pady=3)
+        ttk.Checkbutton(first,text=self.tr('Correct Resolve project is open and saved' if native else 'XML imported and matching bin visible (or already imported earlier)'),variable=imported).pack(anchor='w',pady=3)
         second=ttk.LabelFrame(pane,text=self.tr('2. Transfer and synchronize'),padding=10);second.pack(fill='x',pady=5)
         ttk.Label(second,text=self.tr('In Resolve press F6, select Lua, paste the copied command and press Enter. Wait for the indicated response before continuing.'),wraplength=710).pack(anchor='w')
         index=0;copied=False
-        step=tk.StringVar();expected=tk.StringVar();status=tk.StringVar(value=self.tr('Confirm XML import first.'))
+        step=tk.StringVar();expected=tk.StringVar();status=tk.StringVar(value=self.tr('Confirm the destination project first.' if native else 'Confirm XML import first.'))
         ttk.Label(second,textvariable=step,style='Section.TLabel').pack(anchor='w',pady=3)
         ttk.Label(second,textvariable=expected,wraplength=710).pack(anchor='w')
         row=ttk.Frame(second);row.pack(fill='x',pady=5)
@@ -2628,7 +2645,7 @@ class SceneSlateApp:
             if not imported.get():return
             item,command=commands[index]
             if item['phase'] in ('TRANSFER','RUN'):
-                if not messagebox.askyesno(self.tr('Resolve transfer guide'),self.tr('Confirm the intended Resolve project is open. The command modifies the imported library only after its complete audit. Continue?'),parent=win):return
+                if not messagebox.askyesno(self.tr('Resolve transfer guide'),self.tr('The command will create a library and import media, then audit and synchronize. Confirm the intended project is open.' if native else 'Confirm the intended Resolve project is open. The command modifies the imported library only after its complete audit. Continue?'),parent=win):return
             copy_text(command);copied=True
             status.set(self.tr('Command copied. Paste into Resolve and press Enter.'));update()
         def advance():
@@ -2638,19 +2655,19 @@ class SceneSlateApp:
             index+=1;copied=False;status.set(self.tr('Ready for next command.'));update()
         def restart():
             nonlocal index,copied
-            if not messagebox.askyesno(self.tr('Resolve transfer guide'),self.tr('Restart commands only after checking the previous result. Do not import XML again.'),parent=win):return
+            if not messagebox.askyesno(self.tr('Resolve transfer guide'),self.tr('Restart only after checking the previous result. Incomplete native imports require inspection; do not force reuse.' if native else 'Restart commands only after checking the previous result. Do not import XML again.'),parent=win):return
             index=0;copied=False;status.set(self.tr('Ready for next command.'));update()
         copy_btn=ttk.Button(row,text=self.tr('Copy transfer command'),command=copy_command,style='Primary.TButton');copy_btn.pack(side='left')
         next_btn=ttk.Button(row,text=self.tr('Response received — next'),command=advance);next_btn.pack(side='left',padx=5)
         ttk.Button(row,text=self.tr('Restart commands'),command=restart).pack(side='right')
         ttk.Label(second,textvariable=status,wraplength=710).pack(anchor='w')
         third=ttk.LabelFrame(pane,text=self.tr('3. Check the result'),padding=10);third.pack(fill='both',expand=True,pady=5)
-        ttk.Label(third,text=self.tr('Wait for SS_TRANSFER_END. OK: verify clips and audio in Resolve. REVIEW: inspect flagged takes. BLOCKED or PARTIAL: stop and inspect the report. No final line means the result is unknown. Do not import the XML again.'),wraplength=710).pack(anchor='w')
+        ttk.Label(third,text=self.tr('Wait for SS_TRANSFER_END. OK: verify clips and audio. REVIEW: inspect flagged takes. BLOCKED or PARTIAL: stop and inspect; bins may already exist even if no take was synchronized. No final line means unknown outcome.' if native else 'Wait for SS_TRANSFER_END. OK: verify clips and audio in Resolve. REVIEW: inspect flagged takes. BLOCKED or PARTIAL: stop and inspect the report. No final line means the result is unknown. Do not import the XML again.'),wraplength=710).pack(anchor='w')
         ttk.Label(third,text=self.tr('Optional: paste the final SS_TRANSFER_END line here to check it.'),wraplength=710).pack(anchor='w',pady=(4,0))
         output=tk.StringVar();ttk.Entry(third,textvariable=output).pack(fill='x',pady=4)
         outcome=tk.StringVar();ttk.Label(third,textvariable=outcome,wraplength=710).pack(anchor='w')
         def verify():
-            try:r=parse_transfer_result(output.get(),token,len(manifest['rows']))
+            try:r=parse_transfer_result(output.get(),token,len(manifest['rows']),native=native)
             except ValueError as exc:outcome.set(self.tr(str(exc)));return
             outcome.set(f"{self.tr({'OK':'Transfer verified','REVIEW':'Review required','BLOCKED':'Transfer blocked','PARTIAL':'Partial transfer'}[r['status']])} • {r['completed']}/{r['expected']} • {self.tr('Needs review:')} {r['reviews']}")
         controls=ttk.Frame(third);controls.pack(fill='x',pady=3)
@@ -2717,6 +2734,7 @@ def main():
     parser.add_argument('--language',choices=('it','en'),default='en',help='Resolve library bin language')
     parser.add_argument('--resolve-project',help='Optional exact Resolve project name (default: active project)')
     parser.add_argument('--lua-budget',type=int,help='Verified UTF-8 Lua command budget in bytes')
+    parser.add_argument('--resolve-import',choices=('native','xml'),default='native',help='Native Lua import (default) or XML compatibility')
     parser.add_argument('project',nargs='?',help='Catalog to open')
     args=parser.parse_args()
     if args.export:
@@ -2725,7 +2743,7 @@ def main():
         c['name']=core.catalog_name(c,args.export)
         if args.modes=='library':
             import scene_resolve_library as library
-            path,count,warnings=library.export_library(c,args.out,[int(x) for x in args.scenes.split(',')] if args.scenes else None,args.language,project_name=args.resolve_project,transfer_budget=args.lua_budget)
+            path,count,warnings=library.export_library(c,args.out,[int(x) for x in args.scenes.split(',')] if args.scenes else None,args.language,project_name=args.resolve_project,transfer_budget=args.lua_budget,import_mode=args.resolve_import)
             print(path)
         else:
             count,warnings=core.export_all(c,args.out,modes=args.modes.split(','),fps=args.fps)

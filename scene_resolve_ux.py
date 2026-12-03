@@ -31,7 +31,7 @@ def expected_ack(phase,token,index):
     if phase=='DATA':return f'SS_DATA_OK|{token}|{index}'
     return None
 
-def parse_transfer_result(text,token,expected):
+def parse_transfer_result(text,token,expected,native=False):
     pattern=r'SS_TRANSFER_END\|([a-f0-9]{24})\|(OK|REVIEW|BLOCKED|PARTIAL)\|(\d+)\|(\d+)\|(\d+)\|(\d+)'
     m=re.fullmatch(pattern,text.strip())
     if not m or m[1]!=token:raise ValueError('Final response does not match this package.')
@@ -39,6 +39,6 @@ def parse_transfer_result(text,token,expected):
     if total!=expected or not (0<=reviews<=completed<=total and 0<=attempted<=total and attempted<=completed+1):
         raise ValueError('Invalid transfer counts.')
     if status in ('OK','REVIEW') and completed!=total:raise ValueError('Invalid transfer counts.')
-    if status=='OK' and reviews or status=='REVIEW' and not reviews or status=='BLOCKED' and attempted or status=='PARTIAL' and not attempted:
+    if status=='OK' and reviews or status=='REVIEW' and not reviews or status=='BLOCKED' and attempted or status=='PARTIAL' and not attempted and not native:
         raise ValueError('Invalid transfer counts.')
     return dict(status=status,completed=completed,expected=total,attempted=attempted,reviews=reviews)

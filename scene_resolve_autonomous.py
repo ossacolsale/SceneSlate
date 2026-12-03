@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from scene_resolve_lua import COMMON, APPLY
+from scene_resolve_native import PREPARE, VERIFY
 
 from scene_resolve_capacity import DEFAULT_BUDGET as MAX_TRANSFER_BYTES, valid_budget
 
@@ -169,19 +170,28 @@ def transfer_blocks(manifest,max_bytes=None):
     token=digest(manifest)[:24]
     meta=('local token='+lua_literal(token)+';local expected_rows='+str(len(rows))+
           ';local expected_bytes='+str(len(payload.encode('utf-8')))+';local expected_hash='+str(checksum(payload))+';')
+    mode=manifest.get('import_mode','xml')
+    if mode not in ('native','xml'):raise ValueError('Unknown import mode')
+    engine=ENGINE
+    orchestration=ORCHESTRATION
+    if mode=='native':
+        engine=engine.replace('local lib,ids,paths=nil,{},{}',PREPARE+'\nlocal lib,ids,paths=nil,{},{ }',1)
+        orchestration=orchestration.replace('assert(not failure,failure)',VERIFY+'\nassert(not failure,failure)',1)
     runner=one_line(meta+DECODER+r'''
 local function execute(payload)
  local attempted,completed,reviews,failure=0,0,0,nil
+'''+(' local native_changed=false\n' if mode=='native' else '')+r'''
  local ok,err=pcall(function()
   assert(#payload==expected_bytes and hash(payload)==expected_hash,"payload integrity failed")
   local data=decode(payload)
   local project_name,root_name,originals_name,rows=data.project,data.root,data.originals,data.rows
   assert(type(rows)=="table" and #rows==expected_rows,"row count mismatch")
   local block=1
-'''+ENGINE+ORCHESTRATION+r'''
+'''+engine+orchestration+r'''
  end)
  if not ok then print("SS_TRANSFER_ERROR|"..token.."|"..tostring(err)) end
  local status=not ok and (attempted>0 and "PARTIAL" or "BLOCKED") or (reviews>0 and "REVIEW" or "OK")
+'''+(' if not ok and native_changed then status="PARTIAL" end\n' if mode=='native' else '')+r'''
  print("SS_TRANSFER_END|"..token.."|"..status.."|"..completed.."|"..expected_rows.."|"..attempted.."|"..reviews)
 end
 ''')
@@ -236,7 +246,7 @@ def load_transfer(path):
     from scene_resolve_library import APP_VERSION,digest
     path=Path(path)
     manifest=json.loads((path/'manifest.json').read_text(encoding='utf-8'))
-    if manifest.get('version') not in (APP_VERSION,'3.12.1-experimental.5'): raise ValueError('Re-export with the current SceneSlate version.')
+    if manifest.get('version') not in (APP_VERSION,'3.12.1','3.12.1-experimental.5'): raise ValueError('Re-export with the current SceneSlate version.')
     index=json.loads((path/'transfer_index.json').read_text(encoding='utf-8'))
     expected=transfer_blocks(manifest)
     if index['manifest']!=digest(manifest) or len(index['commands'])!=len(expected):

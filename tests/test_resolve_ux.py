@@ -56,9 +56,12 @@ class ExportGuideGuiTests(unittest.TestCase):
                     for child in w.winfo_children():yield from widgets(child)
                 def button(label):
                     return next(w for w in widgets(root) if isinstance(w,ttk.Button) and w.cget('text')==label)
-                self.assertIsNotNone(button('Export to DaVinci Resolve…'))
-                self.assertIsNotNone(button('Other exports…'))
+                button('Export…').invoke()
+                self.assertIsNotNone(button('DaVinci Resolve — direct Lua'))
+                self.assertIsNotNone(button('SceneSlate reports and review timelines'))
                 self.assertIsNotNone(button('Resume Resolve export…'))
+                self.assertIsNotNone(button('DaVinci Resolve — XML compatibility'))
+                button('Cancel').invoke()
                 m={'catalog_name':'Film','selected_scenes':[3],'project_name':'','rows':[{}]}
                 (Path(t)/'library_mam.xml').write_text('<xmeml/>',encoding='utf-8')
                 cmd=[({'phase':'TRANSFER','bytes':123},'print("test")')]

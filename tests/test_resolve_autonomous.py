@@ -16,7 +16,7 @@ class AutonomousTests(LibraryTests):
         self.add(3,'S','B',offset=0.,method='manual')
         self.add(1,scene=4,offset=-1.3)
         with patch.object(lib,'probe',side_effect=self.probe):
-            dest,_,_=lib.export_library(self.c,self.base,ffprobe='mock',project_name='Test Resolve')
+            dest,_,_=lib.export_library(self.c,self.base,import_mode='xml',ffprobe='mock',project_name='Test Resolve')
         return dest
 
     def test_autonomous_package(self):

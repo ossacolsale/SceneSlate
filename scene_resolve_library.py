@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.1'
+APP_VERSION='3.12.2'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -270,10 +270,11 @@ def scene_scope(numbers,all_selected=False):
     if len(text)>55:text=f'S{numbers[0]:03d}-{numbers[-1]:03d}_{len(numbers)}sc_{digest(numbers)[:8]}'
     return ('ALL_' if all_selected else '')+text
 
-def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_name=None,transfer_budget=None):
+def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_name=None,transfer_budget=None,import_mode='native'):
     """Create one new package, even when exporting the same catalog again."""
     from scene_resolve_capacity import valid_budget,DEFAULT_BUDGET
     transfer_budget=valid_budget(DEFAULT_BUDGET if transfer_budget is None else transfer_budget)
+    if import_mode not in ('native','xml'):raise ValueError('Unknown import mode')
     project_name=(project_name or '').strip()
     catalog_name=core.catalog_name(c)
     all_numbers=sorted(s['number'] for s in c['scenes'])
@@ -357,12 +358,13 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
                 originals.add(okey)
                 mam_clip(bin_for([root_name,'00 – Originali' if lang==0 else '00 – Originals',kind.upper()]),
                     m,'orig-'+digest(okey)[:20],med['original_name'],med['path'])
-    E.indent(root,space='  ');E.ElementTree(root).write(dest/'library_mam.xml',encoding='utf-8',xml_declaration=True)
+    if import_mode=='xml':
+        E.indent(root,space='  ');E.ElementTree(root).write(dest/'library_mam.xml',encoding='utf-8',xml_declaration=True)
     manifest={'version':APP_VERSION,'root':root_name,'rows':rows,'language':language,'project_name':project_name,
-              'catalog_name':catalog_name,'selected_scenes':selected,'package_id':package_id,'transfer_budget':transfer_budget,
+              'catalog_name':catalog_name,'selected_scenes':selected,'package_id':package_id,'transfer_budget':transfer_budget,'import_mode':import_mode,
               'timeline_fps':25,'timeline_resolution':[1920,1080]}
     (dest/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,allow_nan=False),encoding='utf-8')
-    legacy_index,legacy_omissions=write_commands(dest,manifest)
+    legacy_index,legacy_omissions=write_commands(dest,manifest) if import_mode=='xml' else ([],[])
     from scene_resolve_autonomous import write_transfer
     command_index=write_transfer(dest,manifest)
     omissions.extend('Legacy fallback only: '+s for s in legacy_omissions)
@@ -373,14 +375,16 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
         '', 'Rejected-only angles: '+', '.join(sorted(set(f'S{r["scene"]:02d}-R{shot_code(r)}' for r in rows if r['only_reject']))),
         f'SceneSlate project: {catalog_name}',f'Resolve project: {project_name or "ACTIVE"}',f'Scenes: {selected}',f'Command budget: {transfer_budget} bytes',f'Commands: {len(command_index)}; longest: {max(i["bytes"] for i in command_index)} UTF-8 bytes',
         '', 'EXPORT ERRORS:',*issues,'','METADATA OMISSIONS (not export failures):',*dict.fromkeys(omissions),
-        '', 'Autonomous transfer: global preflight and checked payload before any writes. Legacy Lua files retained.',
+        f'Import mode: {import_mode}',
+        '', 'Native import creates a new package bin, then verifies all instances before sync. XML mode requires manual MAM import.',
+        'Originals read back in native mode; no automatic rollback.',
         'Resolve Free 21.2: autonomous single-scene transfer validated by user; synthetic Lua input probes up to 16 MiB passed on that installation. Large XML import may be slow. Full-catalog integration validation remains incomplete.',
         'No physical media copied; catalog unchanged.']
     (dest/'export_report.txt').write_text('\n'.join(report)+'\n',encoding='utf-8')
-    (dest/'LEGGIMI_README.txt').write_text(INSTRUCTIONS,encoding='utf-8')
+    (dest/'LEGGIMI_README.txt').write_text(NATIVE_INSTRUCTIONS if import_mode=='native' else INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.1
+INSTRUCTIONS="""SceneSlate 3.12.2
 IT — Usa una copia del progetto attivo; nome Resolve facoltativo, se indicato deve corrispondere.
 1. In SceneSlate usa Esporta in DaVinci Resolve. Consigliato: una scena per volta.
    Nel progetto Resolve desiderato importa library_mam.xml dal Media Pool, Import Media from XML.
@@ -404,4 +408,18 @@ RUN or single TRANSFER checks payload and global audit before writes.
 Wait for SS_TRANSFER_END: OK, REVIEW, BLOCKED or PARTIAL. Missing result means unknown outcome.
 Save final output once and verify audio/timeline. No separate SIZE or audit copy-back.
 Legacy Lua files retained for manual fallback; original media and catalog unchanged.
+"""
+
+NATIVE_INSTRUCTIONS="""SceneSlate 3.12.2 — Native Resolve transfer
+IT: salva il progetto Resolve desiderato. Apri F6, seleziona Lua, copia il comando dalla guida SceneSlate, incolla ed esegui.
+Non importare XML: Lua crea bin e importa media in blocco, poi audit globale, metadati e sincronizzazione.
+Se più comandi, attendi SS_INIT_OK / SS_DATA_OK prima del successivo. Attendi SS_TRANSFER_END.
+OK: verifica clip/audio. REVIEW: controlla i ciak segnalati. BLOCKED/PARTIAL: fermati e controlla il rapporto.
+PARTIAL può indicare importazione incompleta anche con zero ciak sincronizzati. Nessun rollback.
+Riapri lo stesso pacchetto per verificare/continuare una libreria completa; se importazione incompleta, non forzare il riuso.
+Nuove esportazioni creano nuovi bin; non sostituiscono quelli precedenti.
+EN: Save the intended Resolve project, open F6 Lua, copy and run the guided command. No XML import.
+Native batch import, global audit, metadata and sync, original readback. Wait for SS_TRANSFER_END.
+On BLOCKED/PARTIAL or missing result inspect before retry. Incomplete native bins are not automatically repaired.
+No rollback or deletion; a new export creates a new library.
 """

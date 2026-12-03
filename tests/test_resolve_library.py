@@ -76,7 +76,7 @@ class LibraryTests(unittest.TestCase):
         self.add(3,state='REVIEW')
         before=copy.deepcopy(self.c)
         with patch.object(lib,'probe',side_effect=self.probe):
-            dest,n,_=lib.export_library(self.c,self.base,[3],'it',ffprobe='mock')
+            dest,n,_=lib.export_library(self.c,self.base,[3],'it',import_mode='xml',ffprobe='mock')
         self.assertEqual(n,3)
         m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(len(set(r['id'] for r in m['rows'])),3)
@@ -99,7 +99,7 @@ class LibraryTests(unittest.TestCase):
     def test_missing_source_and_timecode(self):
         self.add(1)
         with patch.object(lib,'probe',side_effect=ValueError('bad source')):
-            dest,n,w=lib.export_library(self.c,self.base,[3],ffprobe='mock')
+            dest,n,w=lib.export_library(self.c,self.base,[3],import_mode='xml',ffprobe='mock')
         self.assertTrue(w)
         m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(m['rows'][0]['category'],5)
@@ -123,7 +123,7 @@ class LibraryTests(unittest.TestCase):
             t=self.add(h)
             t['description']='line 1\nline 2 "quotes" \\\\ à \u2028 -- text'
         with patch.object(lib,'probe',side_effect=self.probe):
-            dest,_,_=lib.export_library(self.c,self.base,[3],ffprobe='mock',project_name='Test "name"')
+            dest,_,_=lib.export_library(self.c,self.base,[3],import_mode='xml',ffprobe='mock',project_name='Test "name"')
         m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
         index=json.loads((dest/'lua_commands.json').read_text(encoding='utf-8'))
         phases=[i['phase'] for i in index]
@@ -157,7 +157,7 @@ class LibraryTests(unittest.TestCase):
         self.add(1,scene=4,offset=-1.3)
         core.add_media(self.c,3,2,self.media('single.wav'),'audio')
         with patch.object(lib,'probe',side_effect=self.probe):
-            dest,_,_=lib.export_library(self.c,self.base,ffprobe='mock',project_name='Test Resolve')
+            dest,_,_=lib.export_library(self.c,self.base,import_mode='xml',ffprobe='mock',project_name='Test Resolve')
         m=json.loads((dest/'manifest.json').read_text(encoding='utf-8'))
         # Windows paths exercise the real case-insensitive basename regression.
         for row in m['rows']:

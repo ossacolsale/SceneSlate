@@ -514,6 +514,26 @@ EN_TO_IT.update({
   "Partial transfer": "Trasferimento parziale"
 })
 
+EN_TO_IT.update({
+  "Choose export type": "Scegli il tipo di esportazione",
+  "SceneSlate reports and review timelines": "SceneSlate — rapporti e timeline di revisione",
+  "CSV catalog, metadata and XML timelines for reviewing individual takes, shots or scenes. No editing library.": "Catalogo CSV, metadati e timeline XML per rivedere ciak, shot o scene. Non crea la libreria di montaggio.",
+  "DaVinci Resolve — direct Lua": "DaVinci Resolve — importazione diretta Lua",
+  "Create bins, import media, metadata and synchronize with one command when possible. No XML import.": "Crea bin, importa media, metadati e sincronizza con un solo comando quando possibile. Nessuna importazione XML.",
+  "Open an existing package and verify or continue the transfer without creating a new export.": "Apri un pacchetto esistente e verifica o riprendi il trasferimento senza creare una nuova esportazione.",
+  "DaVinci Resolve — XML compatibility": "DaVinci Resolve — compatibilità XML",
+  "Alternative for installations where direct import does not work. Import MAM XML before Lua.": "Alternativa per installazioni dove l’importazione diretta non funziona. Importa il MAM XML prima di Lua.",
+  "Direct import creates bins and synchronizes using Lua. One scene at a time is recommended for easy verification.": "L’importazione diretta crea i bin e sincronizza tramite Lua. Una scena per volta è consigliata per facilitare la verifica.",
+  "Several scenes may take time to import and synchronize. Continue with this selection?": "Importare e sincronizzare più scene può richiedere tempo. Continuare con questa selezione?",
+  "1. Open the intended Resolve project": "1. Apri il progetto Resolve desiderato",
+  "Save the intended Resolve project. Do not import XML or media manually; the Lua command creates the library and imports the files.": "Salva il progetto Resolve desiderato. Non importare XML o media manualmente: il comando Lua crea la libreria e importa i file.",
+  "Correct Resolve project is open and saved": "Il progetto Resolve corretto è aperto e salvato",
+  "Confirm the destination project first.": "Prima conferma il progetto di destinazione.",
+  "The command will create a library and import media, then audit and synchronize. Confirm the intended project is open.": "Il comando creerà una libreria e importerà i media, poi eseguirà audit e sincronizzazione. Conferma che il progetto desiderato è aperto.",
+  "Restart only after checking the previous result. Incomplete native imports require inspection; do not force reuse.": "Riavvia solo dopo aver verificato l’esito precedente. Un’importazione nativa incompleta richiede un controllo; non forzare il riuso.",
+  "Wait for SS_TRANSFER_END. OK: verify clips and audio. REVIEW: inspect flagged takes. BLOCKED or PARTIAL: stop and inspect; bins may already exist even if no take was synchronized. No final line means unknown outcome.": "Attendi SS_TRANSFER_END. OK: verifica clip e audio. REVIEW: controlla i ciak segnalati. BLOCKED o PARTIAL: fermati e controlla; alcuni bin potrebbero già esistere anche senza ciak sincronizzati. Senza riga finale l’esito è sconosciuto."
+})
+
 def translate(message, language='en'):
     """Translate application-owned UI strings; do not use on user text or filenames."""
     if not isinstance(message,str):
