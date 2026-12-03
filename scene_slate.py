@@ -2392,6 +2392,7 @@ class SceneSlateApp:
         ttk.Label(pane,text=self.tr('1. Choose scenes'),style='Section.TLabel').pack(anchor='w')
         ttk.Label(pane,text=f"{self.tr('Project name:')} {name}").pack(anchor='w',pady=(2,6))
         ttk.Label(pane,text=self.tr('For editing, export one scene at a time. Resolve may take a long time importing a large XML; the Lua transfer begins only afterwards.'),wraplength=710).pack(anchor='w')
+        ttk.Label(pane,text=self.tr('A new export creates a new library, not a replacement of an existing bin.'),wraplength=710).pack(anchor='w',pady=(3,0))
         scope=tk.StringVar(value='one')
         single=tk.StringVar(value=str(default))
         selection={n:tk.BooleanVar(value=n==default) for n in nonempty}
@@ -2413,12 +2414,14 @@ class SceneSlateApp:
         def refresh(*args):
             selected=set(chosen())
             old=box.curselection()
+            scrollpos=box.yview()[0]
             box.delete(0,'end')
             for n in numbers:
                 count,paired,review=counts[n]
                 mark='[x]' if n in selected else '[ ]'
                 box.insert('end',f"{mark}  {self.tr('Scene')} {n:03d}     {self.tr('Takes:')} {count}     {self.tr('Needs review:')} {review}")
             if old and old[0]<len(numbers):box.selection_set(old[0])
+            box.yview_moveto(scrollpos)
             total=sum(counts[n][0] for n in selected)
             review=sum(counts[n][2] for n in selected)
             summary.set(f"{self.tr('Selected scenes:')} {len(selected)}  |  {self.tr('Takes:')} {total}  |  {self.tr('Needs review:')} {review}")
@@ -2465,7 +2468,7 @@ class SceneSlateApp:
         if self.lua_budget not in choices:choices.append(self.lua_budget)
         for value in sorted(choices):
             ttk.Radiobutton(advanced,text=budget_text(value)+(' • '+self.tr('Recommended') if value==DEFAULT_BUDGET else ''),variable=budget,value=str(value)).pack(side='left',padx=3)
-        ttk.Button(advanced,text=self.tr('Lua console capacity…'),command=self.calibrate_lua).pack(side='right')
+        ttk.Label(advanced,text=self.tr('Calibrate in Tools if needed.'),style='Sub.TLabel').pack(side='right')
         footer=ttk.Frame(pane);footer.pack(fill='x',pady=(8,0))
         result=[]
         def accept():
@@ -2484,7 +2487,7 @@ class SceneSlateApp:
         create=ttk.Button(footer,text=self.tr('Create Resolve package'),command=accept,style='Primary.TButton');create.pack(side='right',padx=5)
         ttk.Button(footer,text=self.tr('Cancel'),command=dialog.destroy).pack(side='right')
         scope.trace_add('write',refresh);single.trace_add('write',refresh)
-        refresh();center_window(dialog,self.root,780,650)
+        refresh();center_window(dialog,self.root,780,690)
         self.root.wait_window(dialog)
         if not result:return
         selected,expected_project,dest,budget=result[0]
@@ -2598,7 +2601,7 @@ class SceneSlateApp:
             except OSError as exc:messagebox.showerror(self.tr('Export failed'),str(exc),parent=win)
         first=ttk.LabelFrame(pane,text=self.tr('1. Import the XML — once'),padding=10);first.pack(fill='x',pady=5)
         ttk.Label(first,text=self.tr('Open the intended project in Resolve. In the Media Pool, use Import Media from XML and choose the file below. Wait until the import finishes and the new bin appears.'),wraplength=710).pack(anchor='w')
-        ttk.Label(first,text=path.name,wraplength=710).pack(anchor='w',pady=3)
+        ttk.Label(first,text=f"{path.name}/library_mam.xml",wraplength=710).pack(anchor='w',pady=3)
         filebar=ttk.Frame(first);filebar.pack(fill='x')
         ttk.Button(filebar,text=self.tr('Open package folder'),command=lambda:open_path(path)).pack(side='left')
         ttk.Button(filebar,text=self.tr('Copy XML path'),command=lambda:copy_text(str(xml.resolve()))).pack(side='left',padx=5)

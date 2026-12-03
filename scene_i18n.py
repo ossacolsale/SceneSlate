@@ -452,6 +452,8 @@ EN_TO_IT.update({
 
 EN_TO_IT.update({
   "Other exports…": "Altre esportazioni…",
+  "Calibrate in Tools if needed.": "Calibra dagli Strumenti se necessario.",
+  "A new export creates a new library, not a replacement of an existing bin.": "Una nuova esportazione crea una nuova libreria, non sostituisce un bin esistente.",
   "Export to DaVinci Resolve…": "Esporta in DaVinci Resolve…",
   "Resume Resolve export…": "Riprendi esportazione Resolve…",
   "Editing library • one scene at a time recommended": "Libreria di montaggio • consigliata una scena per volta",

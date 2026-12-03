@@ -34,3 +34,46 @@ class ExportUxTests(unittest.TestCase):
         while search.next_size is not None:search.record(True)
         self.assertEqual(search.low,MAX_PROBE)
         self.assertEqual(search.budget,MAX_BUDGET)
+
+
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+@unittest.skipUnless(bool(os.environ.get('DISPLAY')) or os.name=='nt','Display required')
+class ExportGuideGuiTests(unittest.TestCase):
+    def test_primary_action_and_import_gate(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from scene_slate import SceneSlateApp
+        with tempfile.TemporaryDirectory() as t,patch.dict(os.environ,{'SCENESLATE_CONFIG_DIR':t}):
+            root=tk.Tk();app=SceneSlateApp(root)
+            try:
+                app.startup()
+                def widgets(w):
+                    yield w
+                    for child in w.winfo_children():yield from widgets(child)
+                def button(label):
+                    return next(w for w in widgets(root) if isinstance(w,ttk.Button) and w.cget('text')==label)
+                self.assertIsNotNone(button('Export to DaVinci Resolve…'))
+                self.assertIsNotNone(button('Other exports…'))
+                self.assertIsNotNone(button('Resume Resolve export…'))
+                m={'catalog_name':'Film','selected_scenes':[3],'project_name':'','rows':[{}]}
+                (Path(t)/'library_mam.xml').write_text('<xmeml/>',encoding='utf-8')
+                cmd=[({'phase':'TRANSFER','bytes':123},'print("test")')]
+                with patch('scene_resolve_autonomous.load_transfer',return_value=(m,cmd)):
+                    app.open_resolve_commands(t)
+                copy=button('Copy transfer command')
+                self.assertEqual(str(copy.cget('state')),'disabled')
+                check=next(w for w in widgets(root) if isinstance(w,ttk.Checkbutton) and 'XML imported and matching bin visible' in w.cget('text'))
+                check.invoke()
+                self.assertEqual(str(copy.cget('state')),'normal')
+                with patch('scene_slate.messagebox.askyesno',return_value=False):
+                    copy.invoke()
+                self.assertEqual(str(button('Response received — next').cget('state')),'disabled')
+            finally:
+                app._sync_worker.close()
+                if app._sync_timer:root.after_cancel(app._sync_timer)
+                if app._session_after_id:root.after_cancel(app._session_after_id)
+                root.destroy()
