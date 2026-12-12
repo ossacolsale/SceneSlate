@@ -312,7 +312,11 @@ The internationalization strings are in `scene_i18n.py`; new UI labels and messa
 
 ## Limitations
 
-SceneSlate does **not** modify original media; it previews audio non-destructively and stores sync offsets in the catalog. Creation timestamps on Linux may fall back to modification timestamps when the filesystem does not expose birth time. Audio/video pairing requires a user's deliberate choice. There is currently **no license file**; public availability of source code does not itself grant broad redistribution or reuse rights.
+SceneSlate does **not** modify original media; it previews audio non-destructively and stores sync offsets in the catalog. Creation timestamps on Linux may fall back to modification timestamps when the filesystem does not expose birth time. Audio/video pairing requires a user's deliberate choice.
+
+## License
+
+SceneSlate's original source code and project materials are released under the [MIT License](LICENSE), copyright © 2026 Giancarlo Mangiagli. Third-party dependencies and components (including NumPy, FFmpeg and ffprobe) remain subject to their own licenses. DaVinci Resolve is a separate product and is not included in this license.
 
 ## Upgrade notes for 3.3
 
