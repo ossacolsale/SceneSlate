@@ -2,13 +2,15 @@
 
 <img src="sceneslate_logo.png" alt="SceneSlate logo" width="180">
 
-SceneSlate is a **cross-platform footage catalog** written in Python 3 and Tkinter. Its interface is available in **English and Italian**. A new installation starts in **English**; change the language using the **Language / Lingua** selector in the top toolbar. The preference survives restarts and upgrades, and switching languages does **not** rename files, modify a catalog or reset the scene selection.
+SceneSlate is a footage catalog for filmmakers and assistant editors preparing camera footage and separately recorded sound before editing. Group original media by **scene → shot → optional sub-shot → take**, rate picture and sound independently, and add notes while selecting takes. SceneSlate stores file references and sync offsets in its catalog, leaving the original media in place without renaming or duplicating it.
 
-Footage is organized as **scene → shot → optional sub-shot → take**. Every take has an optional video reference and an optional audio reference, each with independent ratings (`B` good, `R` reserve, `S` reject). Takes can have descriptions and annotations; scenes, shots and sub-shots have optional descriptions. **Original media files are never renamed, moved, deleted or duplicated.** When a video/audio pair is complete, SceneSlate attempts **background waveform synchronization** if FFmpeg is installed; the alignment metadata is stored per take, never written into the media.
+After you pair a camera clip with an external recording, SceneSlate can estimate their alignment from recorded audio. Review or adjust the offset before preparing a synchronized media library for DaVinci Resolve. SceneSlate runs on Windows and Linux with an English or Italian interface. Use **Language / Lingua** in the top toolbar to switch languages.
+
+[Official project page](https://www.giancarlomangiagli.it/en/sceneslate.html) · [Stable downloads](https://github.com/ossacolsale/SceneSlate/releases/latest) · [Source launchers and requirements](#starting-the-application)
 
 ## Exporting and editing in DaVinci Resolve
 
-The **Export…** action in the top toolbar offers four clearly separated routes:
+The [3.12.2 stable release](https://github.com/ossacolsale/SceneSlate/releases/tag/v3.12.2) offers four routes under **Export…** in the top toolbar.
 
 - **SceneSlate reports and review timelines:** CSV catalog, metadata and XML
   timelines to review individual takes, shots and scenes. These are not the
@@ -32,8 +34,7 @@ The real Resolve Free 21.2 Windows native pilot imported 22 originals and 22
 independent occurrences in seven seconds, completed 11/11 synchronized takes
 and verified all 22 originals in 23 seconds. Four waveform and seven marker
 syncs succeeded, with zero reviews. This validates the pilot, not every
-catalog, codec or platform. The integrated version has automated regression
-tests; full-catalog native import performance remains to be measured.
+catalog, codec or platform. The release also has automated regression tests. The project page describes a separate full-catalog run on Windows. Transfer time and compatibility depend on the catalog, codecs and Resolve installation.
 
 Synthetic Lua input tests passed through 16 MiB on the same installation.
 Default command budget 8 MiB; conservative 30 KiB and calibrated budgets up
@@ -54,7 +55,11 @@ fallback to another disk. Restore default folder migrates back to the original
 application-config drafts directory. Named catalogs and original media are not
 moved. A RAID mirror is not an independent backup.
 
-## 3.12.0 experimental.5 — Projects and scalable Resolve exports
+## Earlier experimental versions
+
+These notes describe the earlier Resolve workflows. Use the [stable export instructions](#exporting-and-editing-in-davinci-resolve) for 3.12.2.
+
+### 3.12.0 experimental.5 — Projects and scalable Resolve exports
 
 New projects have a persistent name. Rename through Tools; Recent projects lists
 saved catalogs and separate local recovery drafts. Switching or closing first
@@ -77,7 +82,7 @@ and rows whose current metadata, source identity, channels and offset already ma
 are read back and skipped. No blind retry or automatic rollback. This uses the
 Media Pool's actual state rather than a separate, potentially stale checkpoint.
 
-## 3.12.0 experimental.4 — Resolve editing library
+### 3.12.0 experimental.4 — Resolve editing library
 
 Export… → DaVinci Resolve editing library → select scenes and enter the exact
 destination project if desired. Use a disposable project. Import library_mam.xml once.
@@ -225,6 +230,8 @@ Select a take with **both video and external audio**, then click **✎ Sync edit
 
 ## Starting the application
 
+Download a standalone Windows or Linux executable from the [latest stable release](https://github.com/ossacolsale/SceneSlate/releases/latest), or use the source launchers below. Install FFmpeg and ffprobe separately for media decoding and waveform synchronization.
+
 | Platform | Recommended launcher | Requirements |
 |---|---|---|
 | Windows | Double-click `SceneSlate.vbs` or `scene_slate.pyw` | Python 3.10+ with Tkinter and `.pyw` file association |
@@ -271,7 +278,7 @@ To update SceneSlate, replace only its application folder; do not delete the pro
 
 ## Exports
 
-Use **Export… / Esporta…** to select any combination of four export modes, choose XML timeline FPS (defaults to 25) and an output directory. CLI supports `--modes csv,take,shot,scene --fps 25`. Output files include:
+Under **Export… / Esporta…**, choose **SceneSlate reports and review timelines** for the CSV and per-take, per-shot or per-scene XML outputs below. Choose the timeline FPS (25 by default) and output directory. The CLI options for these reports are `--modes csv,take,shot,scene --fps 25`. For a synchronized Media Pool library, use the [direct Lua workflow](#exporting-and-editing-in-davinci-resolve).
 
 | File | Contents |
 |---|---|
