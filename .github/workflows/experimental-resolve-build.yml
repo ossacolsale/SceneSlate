@@ -16,18 +16,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            platform: windows-x64
+          - os: ubuntu-latest
+            platform: linux-x64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
+          architecture: x64
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb ffmpeg lua5.4
-      - run: python -m pip install numpy pyinstaller pefile
+      - name: Install locked build dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --force-reinstall -r requirements/build-${{ matrix.platform }}.txt
+          python -m pip check
       - if: runner.os == 'Linux'
         run: xvfb-run -a python -m unittest discover -s tests -v
       - if: runner.os == 'Windows'
@@ -39,40 +47,54 @@ jobs:
       - name: Verify Windows icon
         if: runner.os == 'Windows'
         run: python scripts/verify_windows_icon.py dist/SceneSlate-v3.12.2.exe sceneslate_logo.ico
-      - name: Package Windows
+      - name: Package and verify Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path dist/SceneSlate-v3.12.2.exe -DestinationPath SceneSlate-v3.12.2-windows-x64.zip
+        run: |
+          New-Item -ItemType Directory -Path release
+          Compress-Archive -Path dist/SceneSlate-v3.12.2.exe -DestinationPath release/SceneSlate-v3.12.2-windows-x64.zip
+          python scripts/verify_release_package.py release/SceneSlate-v3.12.2-windows-x64.zip dist/SceneSlate-v3.12.2.exe
       - name: Build Linux executable
         if: runner.os == 'Linux'
         run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate --paths . --add-data 'sceneslate_icon.png:.' --add-data 'sceneslate_logo.ico:.' scene_slate.py
-      - name: Package Linux
+      - name: Package and verify Linux
         if: runner.os == 'Linux'
-        run: tar -czf SceneSlate-v3.12.2-linux-x64.tar.gz -C dist SceneSlate
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
+        run: |
+          mkdir release
+          tar -czf release/SceneSlate-v3.12.2-linux-x64.tar.gz -C dist SceneSlate
+          python scripts/verify_release_package.py release/SceneSlate-v3.12.2-linux-x64.tar.gz dist/SceneSlate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: SceneSlate-v3.12.2-windows-x64
-          path: SceneSlate-v3.12.2-windows-x64.zip
+          name: experimental-${{ github.run_id }}-${{ github.sha }}-${{ matrix.platform }}
+          path: release/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
-        with:
-          name: SceneSlate-v3.12.2-linux-x64
-          path: SceneSlate-v3.12.2-linux-x64.tar.gz
-          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
   publish:
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
     steps:
-      - uses: actions/download-artifact@v4
+      # With no token or run-id override, downloads are restricted to this run.
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          pattern: SceneSlate-v3.12.2-*
-          merge-multiple: true
-      - name: Check packages and prepare verified draft
+          name: experimental-${{ github.run_id }}-${{ github.sha }}-windows-x64
+          path: windows
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: experimental-${{ github.run_id }}-${{ github.sha }}-linux-x64
+          path: linux
+      - name: Check both build checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          win=SceneSlate-v3.12.2-windows-x64.zip
+          linux=SceneSlate-v3.12.2-linux-x64.tar.gz
+          (cd windows && sha256sum "$win" | cmp - "$win.sha256")
+          (cd linux && sha256sum "$linux" | cmp - "$linux.sha256")
+          cat "windows/$win.sha256" "linux/$linux.sha256" > SHA256SUMS.txt
+      - name: Prepare verified release draft
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,10 +102,10 @@ jobs:
           set -euo pipefail
           win=SceneSlate-v3.12.2-windows-x64.zip
           linux=SceneSlate-v3.12.2-linux-x64.tar.gz
-          test -s "$win" && test -s "$linux"
-          unzip -tq "$win"
-          tar -tzf "$linux"
-          sha256sum "$win" "$linux" > SHA256SUMS.txt
+          existing_tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v3.12.2" --jq 'any(.[]; .ref == "refs/tags/v3.12.2")')
+          if [[ "$existing_tag" == true ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/v3.12.2" --jq .sha)" = "$GITHUB_SHA"
+          fi
           cat > release-notes.md <<'EOF'
           ## Direct Lua import and unified export
           - Restored a single Export action in the top toolbar: SceneSlate reports and review timelines, direct Resolve Lua, resume an existing package, or XML compatibility.
@@ -94,7 +116,7 @@ jobs:
           - Retains recovery drafts, configurable draft folder and prior Lua calibration.
           - Windows and Linux automated validation; XML compatibility remains available for installations where direct import is unsuitable.
           EOF
-          gh release create v3.12.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SceneSlate 3.12.2" --notes-file release-notes.md "$win" "$linux" SHA256SUMS.txt
+          gh release create v3.12.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SceneSlate 3.12.2" --notes-file release-notes.md "windows/$win" "linux/$linux" SHA256SUMS.txt
           gh api "repos/$GITHUB_REPOSITORY/releases" > releases.json
           python - <<'PY'
           import json,os
@@ -103,22 +125,18 @@ jobs:
           r=[x for x in releases if x['tag_name']=='v3.12.2']
           assert len(r)==1 and r[0]['draft'] and not r[0]['prerelease'] and r[0]['target_commitish']==os.environ['GITHUB_SHA']
           assets={x['name']:x['size'] for x in r[0]['assets'] if x['state']=='uploaded'}
-          for name in ('SceneSlate-v3.12.2-windows-x64.zip','SceneSlate-v3.12.2-linux-x64.tar.gz','SHA256SUMS.txt'):
-              assert assets.get(name)==Path(name).stat().st_size>0
+          for path in ('windows/SceneSlate-v3.12.2-windows-x64.zip','linux/SceneSlate-v3.12.2-linux-x64.tar.gz','SHA256SUMS.txt'):
+              artifact=Path(path)
+              assert assets.get(artifact.name)==artifact.stat().st_size>0
           PY
-      - name: Fast-forward main and publish verified stable release
+      - name: Publish verified stable release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          test "$main" = "0bbd2c1fae419ca10c789de6150ea0093105b0c0"
-          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$GITHUB_SHA" --jq .status)
-          test "$relation" = ahead
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false >/dev/null
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           gh release edit v3.12.2 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/v3.12.2" --jq .sha)" = "$GITHUB_SHA"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v3.12.2" > published.json
           python - <<'PY'
           import json,os

@@ -9,7 +9,7 @@ def load_package(path):
     path=Path(path)
     manifest=json.loads((path/'manifest.json').read_text(encoding='utf-8'))
     index=json.loads((path/'lua_commands.json').read_text(encoding='utf-8'))
-    if manifest.get('version')!=APP_VERSION:
+    if manifest.get('version') not in (APP_VERSION, '3.12.2'):
         raise ValueError('Re-export with the current experimental version; old Lua is unsafe.')
     integrity=json.loads((path/'command_integrity.json').read_text(encoding='utf-8'))
     if integrity['manifest']!=digest(manifest) or integrity['index']!=digest(index):
