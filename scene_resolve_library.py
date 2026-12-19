@@ -17,7 +17,7 @@ import scene_core as core
 import scene_sync as sync
 from scene_resolve_lua import COMMON, AUDIT, APPLY
 
-APP_VERSION='3.12.2'
+APP_VERSION='3.12.3'
 CATEGORIES={1:('01 – Selezione','01 – Selection'),2:('02 – Alternative','02 – Alternatives'),
             3:('03 – Scarti','03 – Rejects'),4:('04 – Audio singoli','04 – Audio only'),
             5:('05 – Da verificare','05 – To review')}
@@ -384,7 +384,7 @@ def export_library(c,directory,scenes=None,language='en',ffprobe=None,project_na
     (dest/'LEGGIMI_README.txt').write_text(NATIVE_INSTRUCTIONS if import_mode=='native' else INSTRUCTIONS,encoding='utf-8')
     return dest,len(rows),issues+omissions
 
-INSTRUCTIONS="""SceneSlate 3.12.2
+INSTRUCTIONS="""SceneSlate 3.12.3
 IT — Usa una copia del progetto attivo; nome Resolve facoltativo, se indicato deve corrispondere.
 1. In SceneSlate usa Esporta in DaVinci Resolve. Consigliato: una scena per volta.
    Nel progetto Resolve desiderato importa library_mam.xml dal Media Pool, Import Media from XML.
@@ -410,7 +410,7 @@ Save final output once and verify audio/timeline. No separate SIZE or audit copy
 Legacy Lua files retained for manual fallback; original media and catalog unchanged.
 """
 
-NATIVE_INSTRUCTIONS="""SceneSlate 3.12.2 — Native Resolve transfer
+NATIVE_INSTRUCTIONS="""SceneSlate 3.12.3 — Native Resolve transfer
 IT: salva il progetto Resolve desiderato. Apri F6, seleziona Lua, copia il comando dalla guida SceneSlate, incolla ed esegui.
 Non importare XML: Lua crea bin e importa media in blocco, poi audit globale, metadati e sincronizzazione.
 Se più comandi, attendi SS_INIT_OK / SS_DATA_OK prima del successivo. Attendi SS_TRANSFER_END.

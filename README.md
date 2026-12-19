@@ -22,7 +22,7 @@ To run from source, use **Python 3.10+ with Tkinter**. Open `SceneSlate.vbs` on 
 
 | To do this | Choose this export |
 |---|---|
-| Prepare a synchronized Media Pool library | **Direct Lua.** In [release 3.12.2](https://github.com/ossacolsale/SceneSlate/releases/tag/v3.12.2), select the scenes, open and save the intended Resolve project, then run the generated command in its Lua console (F6). It creates bins, imports independent clip instances and applies metadata and sync while checking source identity. The direct workflow requires no MAM XML import. |
+| Prepare a synchronized Media Pool library | **Direct Lua.** In [release 3.12.3](https://github.com/ossacolsale/SceneSlate/releases/tag/v3.12.3), select the scenes, open and save the intended Resolve project, then run the generated command in its Lua console (F6). It creates bins, imports independent clip instances and applies metadata and sync while checking source identity. The direct workflow requires no MAM XML import. |
 | Resume a transfer | **Resume Resolve export.** Reopen the same package. SceneSlate verifies completed takes before skipping them. Inspect incomplete imports before retrying. |
 | Use the older Resolve handoff | **XML compatibility.** Import the MAM XML and follow the Lua steps in the package. |
 | Review or share the catalog | **Reports and review timelines.** Export CSV reports or FCP7 XML review timelines by take, shot or scene. Review XML imports as editable timelines. |

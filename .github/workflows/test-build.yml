@@ -12,35 +12,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-publish:
-    name: Release (${{ matrix.os }})
+  build:
+    name: Validate and build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            platform: windows-x64
+          - os: ubuntu-latest
+            platform: linux-x64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
-      - name: Install NumPy acceleration
-        run: python -m pip install numpy
+          architecture: x64
+      - name: Install locked build dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --force-reinstall -r requirements/build-${{ matrix.platform }}.txt
+          python -m pip check
       - name: Install Linux test dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb ffmpeg lua5.4
       - name: Run tests on Windows
         if: runner.os == 'Windows'
         run: python -m unittest discover -s tests -v
       - name: Run tests on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a python -m unittest discover -s tests -v
-      - name: Install PyInstaller and icon verifier
-        run: python -m pip install pyinstaller pefile
       - name: Build Windows executable
         if: runner.os == 'Windows'
         shell: pwsh
@@ -52,24 +58,61 @@ jobs:
       - name: Build Linux executable
         if: runner.os == 'Linux'
         shell: bash
-        run: python -m PyInstaller --onefile --windowed --noconfirm --name SceneSlate --paths . --add-data 'sceneslate_icon.png:.' --add-data 'sceneslate_logo.ico:.' scene_slate.py
-      - name: Package Windows executable
+        run: python -m PyInstaller --clean --onefile --windowed --noconfirm --name SceneSlate --paths . --add-data 'sceneslate_icon.png:.' --add-data 'sceneslate_logo.ico:.' scene_slate.py
+      - name: Package and verify Windows executable
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path "dist/SceneSlate-$env:GITHUB_REF_NAME.exe" -DestinationPath "SceneSlate-$env:GITHUB_REF_NAME-windows-x64.zip"
-      - name: Package Linux executable
+        run: |
+          New-Item -ItemType Directory -Path release
+          Compress-Archive -Path "dist/SceneSlate-$env:GITHUB_REF_NAME.exe" -DestinationPath "release/SceneSlate-$env:GITHUB_REF_NAME-windows-x64.zip"
+          python scripts/verify_release_package.py "release/SceneSlate-$env:GITHUB_REF_NAME-windows-x64.zip" "dist/SceneSlate-$env:GITHUB_REF_NAME.exe"
+      - name: Package and verify Linux executable
         if: runner.os == 'Linux'
         shell: bash
-        run: tar -czf "SceneSlate-$GITHUB_REF_NAME-linux-x64.tar.gz" -C dist SceneSlate
-      - name: Publish Windows binary directly to GitHub Release
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$env:GITHUB_REF_NAME" "SceneSlate-$env:GITHUB_REF_NAME-windows-x64.zip" --clobber
-      - name: Publish Linux binary directly to GitHub Release
-        if: runner.os == 'Linux'
+        run: |
+          mkdir release
+          tar -czf "release/SceneSlate-$GITHUB_REF_NAME-linux-x64.tar.gz" -C dist SceneSlate
+          python scripts/verify_release_package.py "release/SceneSlate-$GITHUB_REF_NAME-linux-x64.tar.gz" dist/SceneSlate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stable-${{ github.run_id }}-${{ github.sha }}-${{ matrix.platform }}
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Attach verified release packages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # With no token or run-id override, downloads are restricted to this run.
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: stable-${{ github.run_id }}-${{ github.sha }}-windows-x64
+          path: windows
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: stable-${{ github.run_id }}-${{ github.sha }}-linux-x64
+          path: linux
+      - name: Check both build checksums
         shell: bash
+        run: |
+          set -euo pipefail
+          win="SceneSlate-$GITHUB_REF_NAME-windows-x64.zip"
+          linux="SceneSlate-$GITHUB_REF_NAME-linux-x64.tar.gz"
+          (cd windows && sha256sum "$win" | cmp - "$win.sha256")
+          (cd linux && sha256sum "$linux" | cmp - "$linux.sha256")
+          cat "windows/$win.sha256" "linux/$linux.sha256" > SHA256SUMS.txt
+      - name: Attach both packages to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "SceneSlate-$GITHUB_REF_NAME-linux-x64.tar.gz" --clobber
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            "windows/SceneSlate-$GITHUB_REF_NAME-windows-x64.zip" \
+            "linux/SceneSlate-$GITHUB_REF_NAME-linux-x64.tar.gz" SHA256SUMS.txt --clobber

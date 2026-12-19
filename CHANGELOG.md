@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.12.3
+- Harden release workflows with SHA-pinned GitHub Actions and hashed, platform-specific Python build dependencies.
+- Build and test with read-only permissions; attach verified Windows and Linux packages and SHA-256 checksums in a separate release job.
+- Preserve compatibility with Resolve transfer packages from 3.12.2.
+
 ## 3.12.2
 - Unified Export action in the top toolbar: SceneSlate reports/review timelines,
   native Resolve Lua, resume package, and explicit XML compatibility.

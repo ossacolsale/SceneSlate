@@ -85,7 +85,7 @@ Select a take with **both video and external audio**, then click **✎ Sync edit
 
 ## Exporting and editing in DaVinci Resolve
 
-The [3.12.2 stable release](https://github.com/ossacolsale/SceneSlate/releases/tag/v3.12.2) offers four routes under **Export…** in the top toolbar.
+The [3.12.3 stable release](https://github.com/ossacolsale/SceneSlate/releases/tag/v3.12.3) offers four routes under **Export…** in the top toolbar.
 
 - **SceneSlate reports and review timelines:** CSV catalog, metadata and XML
   timelines to review individual takes, shots and scenes. These are not the
